@@ -14,7 +14,7 @@
 # Exit codes: 0 ok, 1 failure or predicate false, 2 usage, 3 missing dependency,
 # 4 environment, 5 conflict or lock.
 
-U_VERSION="2.2.0"
+U_VERSION="2.3.0"
 U_NAME="u"
 U_REPO="Truth1984/shell-s2"
 U_BRANCH="main"
@@ -178,7 +178,11 @@ u_choose() {
   if [ "$n" -eq 1 ]; then printf '%s\n' "${items[0]}"; return 0; fi
   if [ ! -t 0 ]; then
     printf '%s\n' "$prompt" >&2
-    printf '  %s\n' "${items[@]}" >&2
+    local j=0
+    while [ "$j" -lt "$n" ]; do
+      printf '  [%s] %s\n' "$j" "${items[$j]}" >&2
+      j=$((j + 1))
+    done
     return 1
   fi
   printf '%s\n' "$prompt" >&2
@@ -534,7 +538,7 @@ u_usage() {
       printf '%s\n' \
         '  u self-update              try every source' \
         '  u self-update 2            use mirror 2 only' \
-        '  u self-update --list       show mirror indexes'
+        '  u self-update l|--list     show mirror indexes'
       ;;
     ex)
       printf '%s\n' \
@@ -549,9 +553,9 @@ u_usage() {
     os)
       printf '%s\n' \
         '  u os                    print "<os> <arch>"' \
-        '  u os info               print OS details' \
-        '  u os pkg                print the package manager' \
-        '  u os arch               print the CPU architecture' \
+        '  u os i|info             print OS details' \
+        '  u os p|pkg              print the package manager' \
+        '  u os a|arch             print the CPU architecture' \
         '  u os is <trait>         exit 0 when the trait matches'
       ;;
     has)
@@ -569,21 +573,21 @@ u_usage() {
     pkg)
       printf '%s\n' \
         '  u pkg                         print the package manager' \
-        '  u pkg update                  refresh package indexes' \
-        '  u pkg upgrade [name...]       upgrade all, or named packages' \
-        '  u pkg install [--slim] <name...>' \
-        '  u pkg remove <name...>' \
-        '  u pkg search <name>' \
-        '  u pkg clean'
+        '  u pkg u|update                refresh package indexes' \
+        '  u pkg up|upgrade [name...]    upgrade all, or named packages' \
+        '  u pkg i|install [--slim] <name...>' \
+        '  u pkg r|remove <name...>' \
+        '  u pkg s|search <name>' \
+        '  u pkg c|clean'
       ;;
     trash)
       printf '%s\n' \
+        '  u trash                       list trash entries' \
         '  u trash <path...>             move paths to trash' \
-        '  u trash ls                    list trash entries' \
-        '  u trash undo <id...>          restore an entry' \
-        '  u trash rm <id...>            delete an entry permanently' \
-        '  u trash clean [days] [--yes]  delete entries older than days (90)' \
-        '  u trash empty --yes           delete every entry'
+        '  u trash u|undo [id]           restore, or pick an entry' \
+        '  u trash d|rm [id]             delete, or pick an entry' \
+        '  u trash c|clean [days]        delete entries older than days (90)' \
+        '  u trash e|empty --yes         delete every entry'
       ;;
     stat)
       printf '%s\n' '  u stat [--json] [--bytes] [--epoch] <path>'
@@ -591,8 +595,8 @@ u_usage() {
     find)
       printf '%s\n' \
         '  u find <pattern> [base]' \
-        '  u find --name <pattern> [base]' \
-        '  u find --base DIR [--context N] [--depth N] [--hidden] <pattern>'
+        '  u find -n|--name <pattern> [base]' \
+        '  u find -b|--base DIR [-C N] [-D N] [-H] <pattern>'
       ;;
     recent)
       printf '%s\n' '  u recent [minutes] [count] [--base DIR]'
@@ -600,8 +604,8 @@ u_usage() {
     zip)
       printf '%s\n' \
         '  u zip [--out FILE] <path...>' \
-        '  u zip ls <file>' \
-        '  u zip unzip <file> [--dest DIR]'
+        '  u zip l|ls <file>' \
+        '  u zip u|unzip <file> [--dest DIR]'
       ;;
     str)
       printf '%s\n' \
@@ -615,11 +619,11 @@ u_usage() {
     date)
       printf '%s\n' \
         '  u date                       ISO 8601 now' \
-        '  u date fmt [format]          now in a strftime format' \
-        '  u date epoch <time>          seconds since epoch' \
-        '  u date show <epoch> [format]' \
-        '  u date age <a> [b]           seconds from a to b (b defaults to now)' \
-        '  u date older <a> <b> [gap]   exit 0 when a is older than b by gap'
+        '  u date f|fmt [format]        now in a strftime format' \
+        '  u date e|epoch <time>        seconds since epoch' \
+        '  u date s|show <epoch> [fmt]' \
+        '  u date a|age <a> [b]         seconds from a to b (b defaults to now)' \
+        '  u date o|older <a> <b> [gap] exit 0 when a is older than b by gap'
       ;;
     b64)
       printf '%s\n' '  u b64 [text]' '  u b64 --decode [text]' '  printf %s text | u b64 [--decode]'
@@ -639,9 +643,9 @@ u_usage() {
     ip)
       printf '%s\n' \
         '  u ip                 public IPv4' \
-        '  u ip local           private IP' \
+        '  u ip l|local         private IP' \
         '  u ip --6             public IPv6' \
-        '  u ip all             public IPv4 and IPv6, one per line'
+        '  u ip a|all           public IPv4 and IPv6, one per line'
       ;;
     get)
       printf '%s\n' '  u get [--head] [-o FILE] [-4|-6] <url>'
@@ -662,8 +666,8 @@ u_usage() {
       printf '%s\n' \
         '  u port                      list listening TCP ports' \
         '  u port <number|name>        filter the list' \
-        '  u port free <number>        exit 0 when the port is free' \
-        '  u port kill <number> [--yes]'
+        '  u port f|free <number>      exit 0 when the port is free' \
+        '  u port k|kill <number> [--yes]'
       ;;
     pid)
       printf '%s\n' '  u pid <pid|name>'
@@ -671,9 +675,9 @@ u_usage() {
     proc)
       printf '%s\n' \
         '  u proc                 top 15 processes by CPU' \
-        '  u proc --mem           top 15 by memory' \
+        '  u proc m|--mem         top 15 by memory' \
         '  u proc <name>          filter processes' \
-        '  u proc kill <name|pid> [--yes]'
+        '  u proc k|kill <name|pid> [--yes]'
       ;;
     screen)
       printf '%s\n' \
@@ -688,47 +692,47 @@ u_usage() {
       printf '%s\n' \
         '  u q                       list quick commands' \
         '  u q <name> [args...]      run one' \
-        '  u q run <name> [args...]' \
-        '  u q add <name> [command...]' \
-        '  u q cat|edit|path <name>' \
-        '  u q rm <name>'
+        '  u q r|run [name]          run, or pick one' \
+        '  u q a|add <name> [command...]' \
+        '  u q c|cat|e|edit|p|path [name]' \
+        '  u q d|rm [name]           delete, or pick one'
       ;;
     clone)
       printf '%s\n' '  u clone [--ssh] [--dir DIR] <owner/repo|url>'
       ;;
     g)
       printf '%s\n' \
-        '  u g [log [n]]' \
-        '  u g st' \
-        '  u g co <ref>' \
-        '  u g reset <ref> [--yes]' \
-        '  u g branches'
+        '  u g [l|log [n]]' \
+        '  u g s|st' \
+        '  u g c|co <ref>' \
+        '  u g r|reset <ref> [--yes]' \
+        '  u g b|branches'
       ;;
     dk)
       printf '%s\n' \
-        '  u dk [ps]' \
-        '  u dk images|stats|inspect <name>|clean' \
-        '  u dk logs <name> [-f]' \
-        '  u dk sh <name>' \
-        '  u dk run <image> [command...]' \
-        '  u dk stop|rm <name>' \
-        '  u dk save <name> [file]' \
-        '  u dk load <file>'
+        '  u dk [p|ps]' \
+        '  u dk i|images | stats | in|inspect <name> | c|clean' \
+        '  u dk l|logs <name> [-f]' \
+        '  u dk e|sh <name>' \
+        '  u dk r|run <image> [command...]' \
+        '  u dk s|stop <name> | d|rm <name>' \
+        '  u dk sv|save <name> [file] | ld|load <file>'
       ;;
     dc)
       printf '%s\n' \
-        '  u dc up|down|ps|stop|images' \
-        '  u dc logs [service] [-f]' \
-        '  u dc sh [service]' \
-        '  u dc exec <service> <command...>' \
-        '  u dc build [--no-cache]' \
-        '  u dc restart [service]'
+        '  u dc [p|ps]                  default: ps' \
+        '  u dc u|up | d|down | s|stop | i|images' \
+        '  u dc l|logs [service] [-f]' \
+        '  u dc sh [service] | e|exec <service> <command...>' \
+        '  u dc b|build [--no-cache]' \
+        '  u dc r|restart [service]'
       ;;
     svc)
       printf '%s\n' \
         '  u svc                     list services' \
-        '  u svc status <name>' \
-        '  u svc start|stop|restart|enable|disable <name>'
+        '  u svc st|status [name]    inspect, or pick one' \
+        '  u svc up|start | down|stop | re|restart [name]' \
+        '  u svc on|enable | off|disable [name]'
       ;;
     open)
       printf '%s\n' '  u open <path|url>' '  u open --app <name>   (macOS only)'
@@ -1078,7 +1082,7 @@ u_cmd_self_update() {
   case "${1:-}" in
     "")
       ;;
-    --list|list|-l)
+    --list|list|-l|l)
       u_mirror_list
       return 0
       ;;
@@ -1274,7 +1278,7 @@ u_cmd_os() {
     "")
       printf '%s %s\n' "$U_OS" "$U_ARCH"
       ;;
-    info)
+    info|i)
       printf 'os: %s\narch: %s\nshell: %s\n' "$U_OS" "$U_ARCH" "$(u_shell_name)"
       uname -a 2>/dev/null || true
       if [ "$U_OS" = mac ] && u_has_cmd sw_vers; then
@@ -1285,10 +1289,10 @@ u_cmd_os() {
         cmd.exe /c ver 2>/dev/null || true
       fi
       ;;
-    pkg|manager)
+    pkg|manager|p)
       u_pkg_mgr
       ;;
-    arch)
+    arch|a)
       printf '%s\n' "$U_ARCH"
       ;;
     is)
@@ -1529,30 +1533,30 @@ u_cmd_pkg() {
     "")
       u_pkg_mgr
       ;;
-    manager)
+    manager|m)
       u_pkg_mgr
       ;;
-    update|update-lists)
+    update|update-lists|u|refresh)
       shift
       u_pkg_update "$@"
       ;;
-    upgrade)
+    upgrade|up)
       shift
       u_pkg_upgrade "$@"
       ;;
-    install|add)
+    install|add|i)
       shift
       u_pkg_install "$@"
       ;;
-    remove|rm|uninstall)
+    remove|rm|uninstall|r)
       shift
       u_pkg_remove "$@"
       ;;
-    search)
+    search|s|find)
       shift
       u_pkg_search "$@"
       ;;
-    clean)
+    clean|c)
       shift
       u_pkg_clean "$@"
       ;;
@@ -1773,9 +1777,21 @@ u_trash_clean() {
   printf 'cleaned\n'
 }
 
+u_trash_pick() {
+  local ids count
+  ids=$(u_trash_list | cut -f1)
+  count=$(printf '%s\n' "$ids" | grep -c .)
+  [ "$count" -gt 0 ] || return 1
+  if [ "$count" -eq 1 ]; then
+    printf '%s\n' "$ids"
+    return 0
+  fi
+  u_choose "choose a trash entry:" $ids
+}
+
 #heavy
 u_cmd_trash() {
-  local argv=() a
+  local argv=() a pick
   for a in "$@"; do
     case "$a" in
       --yes|-y) U_YES=1 ;;
@@ -1784,24 +1800,29 @@ u_cmd_trash() {
   done
   set -- "${argv[@]}"
   case "${1:-}" in
-    "")
-      u_die 2 "usage: u trash <path...> | ls | undo <id> | rm <id> | clean [days] | empty"
-      ;;
-    ls|list)
+    ""|ls|list|l)
       u_trash_list
       ;;
-    undo|restore)
+    undo|restore|u)
       shift
+      if [ "$#" -eq 0 ]; then
+        pick=$(u_trash_pick) || u_die 2 "nothing to restore"
+        set -- "$pick"
+      fi
       u_trash_undo "$@"
       ;;
-    rm|delete)
+    rm|delete|d)
       shift
+      if [ "$#" -eq 0 ]; then
+        pick=$(u_trash_pick) || u_die 2 "nothing to remove"
+        set -- "$pick"
+      fi
       u_trash_rm "$@"
       ;;
-    empty|purge)
+    empty|purge|e)
       u_trash_empty
       ;;
-    clean)
+    clean|c)
       shift
       u_trash_clean "$@"
       ;;
@@ -1849,8 +1870,8 @@ u_cmd_find() {
   while [ "$#" -gt 0 ]; do
     a=$1
     case "$a" in
-      --name) mode=name ;;
-      --base)
+      --name|-n) mode=name ;;
+      --base|-b)
         shift
         base=${1:-}
         [ -n "$base" ] || u_die 2 "--base needs a directory"
@@ -1860,12 +1881,12 @@ u_cmd_find() {
         ctx=${1:-}
         [ -n "$ctx" ] || u_die 2 "$a needs a number"
         ;;
-      --depth)
+      --depth|-D)
         shift
         depth=${1:-}
         [ -n "$depth" ] || u_die 2 "--depth needs a number"
         ;;
-      --hidden) hidden=1 ;;
+      --hidden|-H) hidden=1 ;;
       -*) u_die 2 "unknown option: $a" ;;
       *) args+=("$a") ;;
     esac
@@ -2014,8 +2035,8 @@ u_cmd_zip() {
   while [ "$#" -gt 0 ]; do
     a=$1
     case "$a" in
-      ls|list) action=list ;;
-      unzip|extract|x) action=extract ;;
+      ls|list|l) action=list ;;
+      unzip|extract|x|u) action=extract ;;
       --out|-o)
         shift
         out=${1:-}
@@ -2134,23 +2155,23 @@ u_cmd_date() {
     "")
       u_now_iso
       ;;
-    fmt)
+    fmt|f)
       shift
       local fmt=${1:-"%Y-%m-%dT%H:%M:%S%z"}
       u_fmt_epoch "$(date +%s)" "$fmt"
       ;;
-    epoch)
+    epoch|e)
       shift
       [ "$#" -ge 1 ] || u_die 2 "usage: u date epoch <time>"
       u_epoch "$1" || u_die 2 "cannot parse time: $1"
       ;;
-    show)
+    show|s)
       shift
       [ "$#" -ge 1 ] || u_die 2 "usage: u date show <epoch> [format]"
       case "$1" in *[!0-9]*) u_die 2 "epoch must be a number: $1" ;; esac
       u_fmt_epoch "$1" "${2:-"%Y-%m-%dT%H:%M:%S%z"}"
       ;;
-    age)
+    age|a)
       shift
       [ "$#" -ge 1 ] || u_die 2 "usage: u date age <a> [b]"
       local a b
@@ -2158,7 +2179,7 @@ u_cmd_date() {
       b=$(u_epoch "${2:-now}") || u_die 2 "cannot parse time: ${2:-now}"
       printf '%s\n' "$((b - a))"
       ;;
-    older)
+    older|o)
       shift
       [ "$#" -ge 2 ] || u_die 2 "usage: u date older <a> <b> [gap]"
       local a b gap=0
@@ -2330,10 +2351,10 @@ u_cmd_ip() {
   local a
   for a in "$@"; do
     case "$a" in
-      local|private|lan) mode=local ;;
+      local|private|lan|l) mode=local ;;
       --6|-6) fam=6 ;;
       --4|-4) fam=4 ;;
-      all)
+      all|a)
         mode=all
         ;;
       *) u_die 2 "usage: u ip [local|all] [-4|-6]" ;;
@@ -2579,16 +2600,16 @@ u_cmd_port() {
   set -- "${argv[@]}"
   local sub=${1:-}
   case "$sub" in
-    ""|list|ls)
+    ""|list|ls|l)
       u_port_list
       ;;
-    free)
+    free|f)
       shift
       [ "$#" -ge 1 ] || u_die 2 "usage: u port free <number>"
       case "$1" in *[!0-9]*) u_die 2 "port must be a number: $1" ;; esac
       if u_port_busy "$1"; then return 1; else return 0; fi
       ;;
-    kill)
+    kill|k)
       shift
       [ "$#" -ge 1 ] || u_die 2 "usage: u port kill <number> [--yes]"
       local n=$1 pid
@@ -2667,13 +2688,13 @@ u_cmd_proc() {
     "")
       mode=cpu
       ;;
-    --cpu|-c)
+    --cpu|-c|cpu|c)
       mode=cpu
       ;;
-    --mem|-m)
+    --mem|-m|mem|m)
       mode=mem
       ;;
-    kill)
+    kill|k|stop)
       mode=kill
       shift
       target=${1:-}
@@ -2848,41 +2869,47 @@ u_quick_file() {
   printf '%s/%s\n' "$U_QUICK" "$1"
 }
 
+u_quick_list() {
+  local f name first
+  for f in "$U_QUICK"/*; do
+    [ -f "$f" ] || continue
+    name=${f##*/}
+    first=$(grep -m1 -v -e '^#' -e '^$' "$f" 2>/dev/null)
+    printf '%s\t%s\n' "$name" "$first"
+  done
+}
+
+u_quick_pick() {
+  local names count
+  names=$(u_quick_list | cut -f1)
+  count=$(printf '%s\n' "$names" | grep -c .)
+  [ "$count" -gt 0 ] || return 1
+  if [ "$count" -eq 1 ]; then
+    printf '%s\n' "$names"
+    return 0
+  fi
+  u_choose "choose a quick command:" $names
+}
+
 #heavy
 u_cmd_q() {
-  local a
+  local a name file pick
   for a in "$@"; do
     case "$a" in -h|--help) u_usage q; return 0 ;; esac
   done
   u_ensure_dirs
   case "${1:-}" in
-    "")
-      local f name first
-      for f in "$U_QUICK"/*; do
-        [ -f "$f" ] || continue
-        name=${f##*/}
-        first=$(grep -m1 -v -e '^#' -e '^$' "$f" 2>/dev/null)
-        printf '%s\t%s\n' "$name" "$first"
-      done
+    ""|ls|list|l)
+      u_quick_list
       ;;
-    ls|list)
+    add|a)
       shift
-      local f name first
-      for f in "$U_QUICK"/*; do
-        [ -f "$f" ] || continue
-        name=${f##*/}
-        first=$(grep -m1 -v -e '^#' -e '^$' "$f" 2>/dev/null)
-        printf '%s\t%s\n' "$name" "$first"
-      done
-      ;;
-    add)
-      shift
-      local name=${1:-}
-      [ -n "$name" ] || u_die 2 "usage: u q add <name> [command...]"
+      name=${1:-}
+      [ -n "$name" ] || u_die 2 "usage: u q a <name> [command...]"
       u_valid_name "$name" || u_die 2 "invalid quick name: $name"
       shift || true
-      local file cmd=""
       file=$(u_quick_file "$name")
+      local cmd=""
       if [ "$#" -gt 0 ]; then
         cmd="$*"
       elif [ ! -t 0 ]; then
@@ -2899,56 +2926,54 @@ u_cmd_q() {
       fi
       printf '%s\n' "$file"
       ;;
-    run)
+    run|r)
       shift
-      local name=${1:-}
-      [ -n "$name" ] || u_die 2 "usage: u q run <name> [args...]"
-      shift || true
-      local file
+      name=${1:-}
+      if [ -z "$name" ]; then
+        name=$(u_quick_pick) || u_die 2 "no quick command"
+      else
+        shift || true
+      fi
       file=$(u_quick_file "$name")
       [ -f "$file" ] || u_die 1 "no quick command: $name"
       bash "$file" "$@"
       ;;
-    cat|show)
+    cat|show|c)
       shift
-      local name=${1:-}
-      [ -n "$name" ] || u_die 2 "usage: u q cat <name>"
-      local file
+      name=${1:-}
+      if [ -z "$name" ]; then name=$(u_quick_pick) || u_die 2 "no quick command"; fi
       file=$(u_quick_file "$name")
       [ -f "$file" ] || u_die 1 "no quick command: $name"
       cat "$file"
       ;;
-    edit)
+    edit|e)
       shift
-      local name=${1:-}
-      [ -n "$name" ] || u_die 2 "usage: u q edit <name>"
-      local file
+      name=${1:-}
+      if [ -z "$name" ]; then name=$(u_quick_pick) || u_die 2 "no quick command"; fi
       file=$(u_quick_file "$name")
       [ -f "$file" ] || u_die 1 "no quick command: $name"
       u_edit_file "$file"
       ;;
-    path)
+    path|p)
       shift
-      local name=${1:-}
-      [ -n "$name" ] || u_die 2 "usage: u q path <name>"
+      name=${1:-}
+      if [ -z "$name" ]; then name=$(u_quick_pick) || u_die 2 "no quick command"; fi
       u_quick_file "$name"
       ;;
-    rm|remove)
+    rm|remove|d)
       shift
-      local name=${1:-}
-      [ -n "$name" ] || u_die 2 "usage: u q rm <name>"
-      local file
+      name=${1:-}
+      if [ -z "$name" ]; then name=$(u_quick_pick) || u_die 2 "no quick command"; fi
       file=$(u_quick_file "$name")
       [ -f "$file" ] || u_die 1 "no quick command: $name"
       u_trash_put "$file"
       ;;
     -*)
-      u_die 2 "usage: u q [<name> [args...]] | ls | add | run | cat | edit | path | rm"
+      u_die 2 "usage: u q [<name> [args...]] | l | a | r | c | e | p | d"
       ;;
     *)
-      local name=$1
+      name=$1
       shift || true
-      local file
       file=$(u_quick_file "$name")
       [ -f "$file" ] || u_die 1 "no quick command: $name"
       bash "$file" "$@"
@@ -3033,28 +3058,28 @@ u_cmd_g() {
   u_need_cmd git
   local sub=${1:-}
   case "$sub" in
-    ""|log)
+    ""|log|l)
       shift || true
       local n=${1:-30}
       case "$n" in *[!0-9]*) u_die 2 "count must be a number: $n" ;; esac
       git log --all --decorate --oneline --graph -n "$n"
       ;;
-    st|status)
+    st|status|s)
       git status -sb
       ;;
-    co|checkout)
+    co|checkout|c)
       shift
       [ "$#" -ge 1 ] || u_die 2 "usage: u g co <ref>"
       git checkout "$1"
       ;;
-    reset)
+    reset|r)
       shift
       [ "$#" -ge 1 ] || u_die 2 "usage: u g reset <ref> [--yes]"
       local ref=$1
       u_confirm_danger "hard reset $PWD to $ref?" || return 1
       git reset --hard "$ref"
       ;;
-    branches|br)
+    branches|br|b)
       git branch -vv
       ;;
     *)
@@ -3101,8 +3126,8 @@ u_dk_pick() {
     return 0
   fi
   if [ "$count" -gt 1 ]; then
-    u_err "ambiguous name: $q"
-    printf '%s' "$matches" >&2
+    u_choose "choose a name:" $matches
+    return $?
   fi
   return 1
 }
@@ -3113,23 +3138,23 @@ u_cmd_dk() {
   u_need_cmd docker
   local sub=${1:-}
   case "$sub" in
-    ""|ps)
+    ""|ps|p)
       command docker ps -a
       ;;
-    images)
+    images|img|i)
       command docker images
       ;;
-    stats)
+    stats|stat)
       command docker stats --no-stream
       ;;
-    inspect)
+    inspect|in)
       shift
       [ "$#" -ge 1 ] || u_die 2 "usage: u dk inspect <name>"
       local name
       name=$(u_dk_pick "$1" "$(u_dk_names)") || name=$1
       command docker inspect "$name"
       ;;
-    logs)
+    logs|log|l)
       shift
       [ "$#" -ge 1 ] || u_die 2 "usage: u dk logs <name> [-f]"
       local name follow=0
@@ -3142,14 +3167,14 @@ u_cmd_dk() {
         command docker logs --tail 500 "$name"
       fi
       ;;
-    sh|shell|exec)
+    sh|shell|exec|e)
       shift
       [ "$#" -ge 1 ] || u_die 2 "usage: u dk sh <name>"
       local name
       name=$(u_dk_pick "$1" "$(u_dk_names)") || u_die 1 "container not found: $1"
       command docker exec -it "$name" sh -c '[ -x /bin/bash ] && exec /bin/bash || exec /bin/sh'
       ;;
-    run)
+    run|r)
       shift
       [ "$#" -ge 1 ] || u_die 2 "usage: u dk run <image> [command...]"
       local image=$1
@@ -3160,21 +3185,21 @@ u_cmd_dk() {
         command docker run --rm -it --entrypoint sh "$image" -c '[ -x /bin/bash ] && exec /bin/bash || exec /bin/sh'
       fi
       ;;
-    stop)
+    stop|s)
       shift
       [ "$#" -ge 1 ] || u_die 2 "usage: u dk stop <name>"
       local name
       name=$(u_dk_pick "$1" "$(u_dk_names)") || u_die 1 "container not found: $1"
       command docker stop "$name"
       ;;
-    rm|remove)
+    rm|remove|d)
       shift
       [ "$#" -ge 1 ] || u_die 2 "usage: u dk rm <name>"
       local name
       name=$(u_dk_pick "$1" "$(u_dk_names)") || u_die 1 "container not found: $1"
       command docker rm "$name"
       ;;
-    save)
+    save|sv)
       shift
       [ "$#" -ge 1 ] || u_die 2 "usage: u dk save <name> [file]"
       local image file
@@ -3183,13 +3208,13 @@ u_cmd_dk() {
       [ -n "$file" ] || file=$(printf '%s' "$image" | sed 's|/|-|g; s|:|-|g').tar
       command docker save -o "$file" "$image" && printf '%s\n' "$file"
       ;;
-    load)
+    load|ld)
       shift
       [ "$#" -ge 1 ] || u_die 2 "usage: u dk load <file>"
       [ -f "$1" ] || u_die 1 "not found: $1"
       command docker load -i "$1"
       ;;
-    clean)
+    clean|c)
       u_confirm_danger "remove unused docker data?" || return 1
       command docker system prune -f
       ;;
@@ -3234,7 +3259,15 @@ u_cmd_dc() {
   u_need_cmd docker
   local sub=${1:-}
   case "$sub" in
-    up)
+    ""|ps|status|p)
+      u_compose_file || u_die 3 "no compose file in $PWD"
+      u_compose ps -a
+      ;;
+    down|d)
+      u_compose_file || u_die 3 "no compose file in $PWD"
+      u_compose down --remove-orphans
+      ;;
+    up|u)
       u_compose_file || u_die 3 "no compose file in $PWD"
       if [ -f .env ]; then
         u_compose --env-file .env up -d
@@ -3242,15 +3275,7 @@ u_cmd_dc() {
         u_compose up -d
       fi
       ;;
-    down)
-      u_compose_file || u_die 3 "no compose file in $PWD"
-      u_compose down --remove-orphans
-      ;;
-    ps|status)
-      u_compose_file || u_die 3 "no compose file in $PWD"
-      u_compose ps -a
-      ;;
-    logs)
+    logs|log|l)
       u_compose_file || u_die 3 "no compose file in $PWD"
       shift
       local svc="" follow=0 a
@@ -3275,7 +3300,7 @@ u_cmd_dc() {
       fi
       u_compose exec -it "$svc" sh -c '[ -x /bin/bash ] && exec /bin/bash || exec /bin/sh'
       ;;
-    exec)
+    exec|e)
       u_compose_file || u_die 3 "no compose file in $PWD"
       shift
       [ "$#" -ge 2 ] || u_die 2 "usage: u dc exec <service> <command...>"
@@ -3283,7 +3308,7 @@ u_cmd_dc() {
       shift
       u_compose exec "$svc" "$@"
       ;;
-    build)
+    build|b)
       u_compose_file || u_die 3 "no compose file in $PWD"
       shift
       local nocache=0
@@ -3294,7 +3319,7 @@ u_cmd_dc() {
         u_compose build --progress plain
       fi
       ;;
-    restart)
+    restart|r)
       u_compose_file || u_die 3 "no compose file in $PWD"
       shift
       if [ "$#" -ge 1 ]; then
@@ -3303,11 +3328,11 @@ u_cmd_dc() {
         u_compose restart
       fi
       ;;
-    stop)
+    stop|s)
       u_compose_file || u_die 3 "no compose file in $PWD"
       u_compose stop
       ;;
-    images)
+    images|i)
       u_compose_file || u_die 3 "no compose file in $PWD"
       u_compose images
       ;;
@@ -3348,6 +3373,18 @@ u_svc_resolve() {
   u_dk_pick "$q" "$names"
 }
 
+u_svc_pick() {
+  local kind=$1 names count
+  names=$(u_svc_names "$kind")
+  count=$(printf '%s\n' "$names" | grep -c .)
+  [ "$count" -gt 0 ] || return 1
+  if [ "$count" -eq 1 ]; then
+    printf '%s\n' "$names"
+    return 0
+  fi
+  u_choose "choose a service:" $names
+}
+
 #heavy
 u_cmd_svc() {
   local kind sub name
@@ -3355,13 +3392,25 @@ u_cmd_svc() {
   [ "$kind" != none ] || u_die 3 "no supported service manager found"
   sub=${1:-}
   case "$sub" in
+    l|list) sub=ls ;;
+    st) sub=status ;;
+    up) sub=start ;;
+    down) sub=stop ;;
+    re) sub=restart ;;
+    on) sub=enable ;;
+    off) sub=disable ;;
+  esac
+  case "$sub" in
     ""|ls|list)
       u_svc_names "$kind"
       ;;
     status)
       shift
-      [ "$#" -ge 1 ] || u_die 2 "usage: u svc status <name>"
-      name=$1
+      if [ "$#" -ge 1 ]; then
+        name=$(u_svc_resolve "$kind" "$1") || name=$1
+      else
+        name=$(u_svc_pick "$kind") || u_die 2 "no service to inspect"
+      fi
       case "$kind" in
         systemd) systemctl status --no-pager "$name" ;;
         openrc) rc-service "$name" status ;;
@@ -3371,14 +3420,15 @@ u_cmd_svc() {
       ;;
     start|stop|restart|enable|disable)
       shift
-      [ "$#" -ge 1 ] || u_die 2 "usage: u svc $sub <name>"
-      name=$(u_svc_resolve "$kind" "$1") || name=$1
+      if [ "$#" -ge 1 ]; then
+        name=$(u_svc_resolve "$kind" "$1") || name=$1
+      else
+        name=$(u_svc_pick "$kind") || u_die 2 "no service selected"
+      fi
       case "$kind" in
         systemd)
           case "$sub" in
-            start|stop|restart)
-              u_root systemctl "$sub" "$name"
-              ;;
+            start|stop|restart) u_root systemctl "$sub" "$name" ;;
             enable) u_root systemctl enable "$name" ;;
             disable) u_root systemctl disable "$name" ;;
           esac
@@ -3408,7 +3458,7 @@ u_cmd_svc() {
       esac
       ;;
     *)
-      u_die 2 "usage: u svc [ls|status|start|stop|restart|enable|disable] [name]"
+      u_die 2 "usage: u svc [l|st|up|down|re|on|off] [name]"
       ;;
   esac
 }

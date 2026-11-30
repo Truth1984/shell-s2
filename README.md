@@ -209,6 +209,20 @@ Rules an agent can rely on:
 
 Legacy shell-simple trash entries are still listed and restored.
 
+## Short forms
+
+Each command has a safe default and a short subcommand:
+
+- `u trash` lists; `u trash u` restores (pick if several); `u trash d` deletes.
+- `u pkg i|u|up|r|s|c`; `u q a|r|c|e|p|d`.
+- `u dk p|i|l|e|r|s|d|c`; `u dc p|u|d|l|sh|e|b|r|s|i`.
+- `u svc l|st|up|down|re|on|off`; `u port l|f|k`; `u proc c|m|k`.
+- `u date f|e|s|a|o`; `u os i|p|a`; `u zip l|u`; `u ip l|a`.
+- `u screen a|r` attaches; `u self-update l` lists mirrors.
+
+Where a name is missing and several candidates exist, `u` lists them and
+defaults to `[0]`.
+
 ## Migration from shell-simple
 
 The surface moved from flags to subcommands. Old names still work where the

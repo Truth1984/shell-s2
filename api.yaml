@@ -68,7 +68,7 @@ commands:
   - name: os
     group: core
     heavy: true
-    usage: "u os [info|pkg|arch|is <trait>]"
+    usage: "u os [i|p|a|is <trait>]"
     summary: "show the platform, package manager, or test an OS trait"
     exits: "0 ok; 1 failure; 2 usage"
   - name: has
@@ -104,7 +104,7 @@ commands:
   - name: trash
     group: fs
     heavy: true
-    usage: "u trash [<path...>|ls|undo <id>|rm <id>|clean [days]|empty]"
+    usage: "u trash [<path...>|l|u [id]|d [id]|c [days]|e]"
     summary: "move files to trash, list, undo, clean"
     exits: "0 ok; 1 failure; 2 usage; 3 missing dependency; 4 environment; 5 conflict"
   - name: stat
@@ -116,7 +116,7 @@ commands:
   - name: find
     group: fs
     heavy: true
-    usage: "u find [--name] [--base DIR] [--context N] [--depth N] [--hidden] <pattern> [base]"
+    usage: "u find [-n] [-b DIR] [-C N] [-D N] [-H] <pattern> [base]"
     summary: "search file contents or names"
     exits: "0 ok; 1 failure; 2 usage"
   - name: recent
@@ -128,7 +128,7 @@ commands:
   - name: zip
     group: fs
     heavy: false
-    usage: "u zip [--out FILE] <path...> | u zip ls <file> | u zip unzip <file> [--dest DIR]"
+    usage: "u zip [--out FILE] <path...> | u zip l <file> | u zip u <file> [--dest DIR]"
     summary: "create, list or extract an archive"
     exits: "0 ok; 1 failure; 2 usage; 3 missing dependency; 4 environment; 5 conflict"
   - name: str
@@ -140,7 +140,7 @@ commands:
   - name: date
     group: text
     heavy: true
-    usage: "u date [fmt [format]|epoch <time>|show <epoch> [format]|age <a> [b]|older <a> <b> [gap]]"
+    usage: "u date [f [format]|e <time>|s <epoch> [format]|a <a> [b]|o <a> <b> [gap]]"
     summary: "format, parse and compare dates"
     exits: "0 success or true; 1 false; 2 usage"
   - name: b64
@@ -176,7 +176,7 @@ commands:
   - name: ip
     group: net
     heavy: true
-    usage: "u ip [local|all] [-4|-6]"
+    usage: "u ip [l|a] [-4|-6]"
     summary: "show the public or private IP"
     exits: "0 ok; 1 failure; 2 usage; 3 missing dependency; 4 environment; 5 conflict"
   - name: get
@@ -206,7 +206,7 @@ commands:
   - name: port
     group: proc
     heavy: true
-    usage: "u port [<number|name>|free <number>|kill <number>]"
+    usage: "u port [<number|name>|f <number>|k <number>]"
     summary: "list, filter, test or kill listening ports"
     exits: "0 success or free; 1 failure or busy; 2 usage; 3 missing dependency"
   - name: pid
@@ -218,7 +218,7 @@ commands:
   - name: proc
     group: proc
     heavy: true
-    usage: "u proc [--cpu|--mem|<name>|kill <name|pid>]"
+    usage: "u proc [c|m|<name>|k <name|pid>]"
     summary: "list processes by CPU or memory, or kill one"
     exits: "0 ok; 1 failure; 2 usage; 3 missing dependency; 4 environment; 5 conflict"
   - name: screen
@@ -230,7 +230,7 @@ commands:
   - name: q
     group: dev
     heavy: true
-    usage: "u q [<name> [args...]|ls|add <name> [command...]|run <name>|cat <name>|edit <name>|path <name>|rm <name>]"
+    usage: "u q [<name> [args...]|l|a <name> [command...]|r [name]|c|e|p [name]|d [name]]"
     summary: "manage and run quick shell commands"
     exits: "0 ok; 1 failure; 2 usage; 3 missing dependency; 4 environment; 5 conflict"
   - name: clone
@@ -248,19 +248,19 @@ commands:
   - name: dk
     group: dev
     heavy: true
-    usage: "u dk [ps|images|stats|inspect|logs|sh|run|stop|rm|save|load|clean] [args...]"
+    usage: "u dk [p|i|l|e|r|s|d|c] [args...]"
     summary: "thin docker helper"
     exits: "0 ok; 1 failure; 2 usage; 3 missing dependency; 4 environment; 5 conflict"
   - name: dc
     group: dev
     heavy: true
-    usage: "u dc [up|down|ps|logs|sh|exec|build|restart|stop|images] [args...]"
+    usage: "u dc [p|u|d|l|sh|e|b|r|s|i] [args...]"
     summary: "docker compose helper"
     exits: "0 ok; 1 failure; 2 usage; 3 missing dependency; 4 environment; 5 conflict"
   - name: svc
     group: dev
     heavy: true
-    usage: "u svc [ls|status|start|stop|restart|enable|disable] [name]"
+    usage: "u svc [l|st|up|down|re|on|off] [name]"
     summary: "list and control system services"
     exits: "0 ok; 1 failure; 2 usage; 3 missing dependency; 4 environment; 5 conflict"
   - name: open
