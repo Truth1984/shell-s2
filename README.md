@@ -133,6 +133,10 @@ used. `_ED` always prints a debug line; `_RC` exits with a chosen code.
   silent and communicate through the exit code.
 - Prompts are only shown on a tty. In a non-interactive shell a command that
   needs confirmation fails with exit `2` instead of hanging. Pass `--yes`.
+- A normal confirmation defaults to yes (`[Y/n]`); a destructive one defaults
+  to no (`[y/N]`). An unknown answer means no.
+- A selection list defaults to index `[0]`; type another number to change it,
+  or `q` to cancel.
 - `--json` is available on `version`, `commands` and `doctor`. The other
   commands print plain text because it is easier to pipe.
 
