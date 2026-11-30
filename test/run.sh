@@ -70,8 +70,8 @@ check_not_contains() {
 # --- syntax and identity ---------------------------------------------------
 check_rc "bash -n u" 0 bash -n "$U"
 check_rc "bash -n setup.sh" 0 bash -n "$ROOT/setup.sh"
-check_out "version" "2.1.0" "$U" version
-check_out "version json" '{"name":"u","version":"2.1.0"}' "$U" --json version
+check_out "version" "2.2.0" "$U" version
+check_out "version json" '{"name":"u","version":"2.2.0"}' "$U" --json version
 check_rc "help" 0 "$U" help
 check_contains "help legend" "daily command" "$U" help
 check_rc "help unknown" 2 "$U" help nope
@@ -151,7 +151,7 @@ esac
 
 # --- filesystem ------------------------------------------------------------
 check_rc "find content" 0 "$U" find "U_VERSION" "$U"
-check_contains "find content line" 'U_VERSION="2.1.0"' "$U" find "U_VERSION" "$U"
+check_contains "find content line" 'U_VERSION="2.2.0"' "$U" find "U_VERSION" "$U"
 check_rc "find no match" 1 "$U" find "no_such_string_xyz_123" "$U"
 check_rc "find name" 0 "$U" find --name "u" "$ROOT"
 check_rc "stat" 0 "$U" stat "$U"
@@ -268,6 +268,33 @@ check_out "strict dispatch" "hello world" env U_UNDER_TEST="$U" bash "$TMP/stric
 check_contains "strict help" "hello" env U_UNDER_TEST="$U" bash "$TMP/strict.sh"
 check_rc "strict missing function" 2 env U_UNDER_TEST="$U" bash "$TMP/strict.sh" nope
 
+# unquoted compatibility form: eval $(u _strict $@)
+cat >"$TMP/strict-unquoted.sh" <<'EOF'
+#!/usr/bin/env bash
+hello() { echo "hello $1"; }
+eval $("$U_UNDER_TEST" _strict $@)
+EOF
+check_out "strict unquoted dispatch" "hello world" env U_UNDER_TEST="$U" bash "$TMP/strict-unquoted.sh" hello world
+check_rc "strict unquoted missing" 2 env U_UNDER_TEST="$U" bash "$TMP/strict-unquoted.sh" nope
+
+# old _PATH / _PATHFULL compatibility
+cat >"$TMP/path-compat.sh" <<'EOF'
+#!/usr/bin/env bash
+DIR="$(eval "$("$U_UNDER_TEST" _PATH)")"
+FILE="$(eval "$("$U_UNDER_TEST" _PATHFULL)")"
+printf '%s\n%s\n' "$DIR" "$FILE"
+EOF
+check_contains "PATH compat dir" "$(cd -P "$TMP" && pwd)" env U_UNDER_TEST="$U" bash "$TMP/path-compat.sh"
+check_contains "PATHFULL compat file" "path-compat.sh" env U_UNDER_TEST="$U" bash "$TMP/path-compat.sh"
+
+# extra dispatcher and mirror list
+check_rc "ex help" 0 "$U" ex
+check_rc "ex bad key" 2 "$U" ex z
+check_contains "ex mirrors" "jsdelivr" "$U" ex m
+check_rc "self-update list" 0 "$U" self-update --list
+check_contains "self-update mirrors" "jsdelivr" "$U" self-update --list
+check_rc "ex update list" 0 "$U" ex u --list
+
 # --- setup and self-update (local only) ------------------------------------
 mkdir -p "$TMP/home"
 if HOME="$TMP/home" U_DIR="$TMP/setup" "$U" setup --no-rc >/dev/null 2>&1 &&
@@ -291,7 +318,7 @@ if grep -qF '# >>> u env >>>' "$TMP/home2/.bash_env" &&
 else
   bad "setup shell blocks"
 fi
-check_out "installed copy version" "2.1.0" "$TMP/setup/bin/u" version
+check_out "installed copy version" "2.2.0" "$TMP/setup/bin/u" version
 
 ver=$("$U" version)
 sed "s/^U_VERSION=\"$ver\"/U_VERSION=\"9.9.9\"/" "$U" >"$TMP/fake-u"

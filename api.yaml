@@ -56,8 +56,8 @@ commands:
   - name: self-update
     group: core
     heavy: false
-    usage: "u self-update"
-    summary: "download and install the newest u"
+    usage: "u self-update [mirror-index|--list]"
+    summary: "download and install the newest u, from all sources or one mirror"
     exits: "0 ok; 1 failure; 2 usage; 3 missing dependency; 4 environment; 5 conflict"
   - name: doctor
     group: core
@@ -94,6 +94,12 @@ commands:
     heavy: true
     usage: "u pkg [manager|update|upgrade|install|remove|search|clean] [args...]"
     summary: "install, update, remove and search packages"
+    exits: "0 ok; 1 failure; 2 usage; 3 missing dependency; 4 environment; 5 conflict"
+  - name: ex
+    group: core
+    heavy: false
+    usage: "u ex <key> [args...]"
+    summary: "shortcut dispatcher: u ex u [mirror], m, d, p, s, q, t, i, f, o"
     exits: "0 ok; 1 failure; 2 usage; 3 missing dependency; 4 environment; 5 conflict"
   - name: trash
     group: fs
@@ -218,7 +224,7 @@ commands:
   - name: screen
     group: proc
     heavy: true
-    usage: "u screen [ls|new [name]|attach <name>|detach|kill [name]]"
+    usage: "u screen [a|r|ls|n|d|k] [name]"
     summary: "start, list, attach or kill screen sessions"
     exits: "0 ok; 1 failure; 2 usage; 3 missing dependency; 4 environment; 5 conflict"
   - name: q
@@ -287,6 +293,18 @@ commands:
     usage: "u _RC <code> [message...]"
     summary: "exit with a code, optionally logging a message"
     exits: "0 ok; 2 usage"
+  - name: _PATH
+    group: debug
+    heavy: false
+    usage: "u _PATH"
+    summary: "emit an eval-able script directory (compatibility)"
+    exits: "0 ok"
+  - name: _PATHFULL
+    group: debug
+    heavy: false
+    usage: "u _PATHFULL"
+    summary: "emit an eval-able full script path (compatibility)"
+    exits: "0 ok"
   - name: _path
     group: debug
     heavy: false

@@ -97,6 +97,8 @@ u port 8080                  # who listens
 u port kill 8080             # stop it, with confirmation
 u proc --mem                 # top processes by memory
 u screen                     # attach, or start when none exists
+u screen a                   # same, choose [0] when several exist
+u ex u 2                     # self-update from mirror 2 (u self-update --list)
 
 u dc up                      # docker compose up -d
 u dk logs api -f             # docker logs
@@ -110,13 +112,13 @@ machine view is `u commands` (TSV) and `u --json commands`.
 
 | Group | Commands |
 | --- | --- |
-| core | `*help`, `version`, `commands`, `*setup`, `self-update`, `*doctor`, `*os`, `has`, `env`, `*np`, `*pkg` |
+| core | `*help`, `version`, `commands`, `*setup`, `self-update`, `*doctor`, `*os`, `has`, `env`, `*np`, `*pkg`, `ex` |
 | fs | `*trash`, `stat`, `*find`, `recent`, `zip` |
 | text | `str`, `*date`, `b64`, `calc`, `*pw`, `uuid`, `clip` |
 | net | `*ip`, `*get`, `post`, `*dl`, `dns` |
 | proc | `*port`, `*pid`, `*proc`, `*screen` |
 | dev | `*q`, `*clone`, `*g`, `*dk`, `*dc`, `*svc`, `*open`, `edit`, `log` |
-| debug | `_ED`, `_RC`, `_path`, `_file`, `_strict`, `_selftest`, `_catalog` |
+| debug | `_ED`, `_RC`, `_path`, `_file`, `_PATH`, `_PATHFULL`, `_strict`, `_selftest`, `_catalog` |
 
 Debug commands start with `_` and are hidden from `u help` unless `--all` is
 used. `_ED` always prints a debug line; `_RC` exits with a chosen code.
@@ -164,6 +166,14 @@ u _ED "checking cache"       # explicit debug line on stderr
 u _RC 3 "missing dependency" # debug line, then exit 3
 u _path                      # directory containing u
 u _strict                    # eval-able dispatcher for a function-based script
+```
+
+Compatibility for older scripts is kept:
+
+```sh
+DIR="$(eval "$(u _PATH)")"       # directory of the calling script
+FILE="$(eval "$(u _PATHFULL)")"  # full path of the calling script
+eval $(u _strict $@)             # unquoted form, still supported
 ```
 
 At the end of a plain function-based script:

@@ -14,7 +14,7 @@
 # Exit codes: 0 ok, 1 failure or predicate false, 2 usage, 3 missing dependency,
 # 4 environment, 5 conflict or lock.
 
-U_VERSION="2.1.0"
+U_VERSION="2.2.0"
 U_NAME="u"
 U_REPO="Truth1984/shell-s2"
 U_BRANCH="main"
@@ -137,7 +137,24 @@ u_scan_yes() {
   done
 }
 
+# Normal confirmation: empty answer means yes.
 u_confirm() {
+  local prompt=$1
+  if [ "$U_YES" = 1 ]; then return 0; fi
+  if [ ! -t 0 ]; then
+    u_die 2 "$prompt (non-interactive: pass --yes)"
+  fi
+  printf '%s [Y/n] ' "$prompt" >&2
+  local a=""
+  read -r a || return 1
+  case "$a" in
+    ""|y|Y|yes|YES|Yes) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Destructive confirmation: empty answer means no.
+u_confirm_danger() {
   local prompt=$1
   if [ "$U_YES" = 1 ]; then return 0; fi
   if [ ! -t 0 ]; then
@@ -170,17 +187,27 @@ u_choose() {
     printf '  [%s] %s\n' "$i" "${items[$i]}" >&2
     i=$((i + 1))
   done
-  printf 'choice [0]: ' >&2
-  local ans=""
-  read -r ans || return 1
-  case "$ans" in
-    "") printf '%s\n' "${items[0]}" ;;
-    *[!0-9]*) return 1 ;;
-    *)
-      [ "$ans" -lt "$n" ] || return 1
-      printf '%s\n' "${items[$ans]}"
-      ;;
-  esac
+  local ans="" tries=0
+  while [ "$tries" -lt 3 ]; do
+    printf 'choice [0] (q cancels): ' >&2
+    read -r ans || return 1
+    case "$ans" in
+      "") printf '%s\n' "${items[0]}"; return 0 ;;
+      q|Q|cancel) return 1 ;;
+      *[!0-9]*)
+        printf 'enter a number from 0 to %s, or q to cancel\n' "$((n - 1))" >&2
+        ;;
+      *)
+        if [ "$ans" -lt "$n" ]; then
+          printf '%s\n' "${items[$ans]}"
+          return 0
+        fi
+        printf 'out of range: 0 to %s\n' "$((n - 1))" >&2
+        ;;
+    esac
+    tries=$((tries + 1))
+  done
+  return 1
 }
 
 u_prompt() {
@@ -394,6 +421,7 @@ has|core|0|test for a command, file, directory, path or env var
 env|core|0|print one env var or the u settings
 np|core|1|run a command with proxy variables cleared
 pkg|core|1|install, update, remove and search packages
+ex|core|0|shortcut dispatcher (u ex u [mirror], m, d, p, s, q, t, i, f, o)
 trash|fs|1|move files to trash, list, undo, clean
 stat|fs|0|print size and mtime of a path
 find|fs|1|search file contents or names
@@ -426,6 +454,8 @@ edit|dev|0|edit a file with $EDITOR
 log|dev|0|append a timestamped line with rotation
 _ED|debug|0|debug log line (always prints)
 _RC|debug|0|exit with a code, optionally logging a message
+_PATH|debug|0|emit eval-able script directory (compatibility)
+_PATHFULL|debug|0|emit eval-able full script path (compatibility)
 _path|debug|0|print the directory of this u
 _file|debug|0|print the absolute path of this u
 _strict|debug|0|dispatch a plain function-based script by name
@@ -501,7 +531,17 @@ u_usage() {
       printf '%s\n' '  u setup [--no-rc]'
       ;;
     self-update)
-      printf '%s\n' '  u self-update'
+      printf '%s\n' \
+        '  u self-update              try every source' \
+        '  u self-update 2            use mirror 2 only' \
+        '  u self-update --list       show mirror indexes'
+      ;;
+    ex)
+      printf '%s\n' \
+        '  u ex u [mirror]            self-update (update)' \
+        '  u ex m                     list update mirrors' \
+        '  u ex d|p|s|q|t|i|f|o       doctor, pkg, screen, q, trash, ip, find, open' \
+        '  u ex h                     this help'
       ;;
     doctor)
       printf '%s\n' '  u doctor [--strict]' '  u --json doctor'
@@ -637,12 +677,12 @@ u_usage() {
       ;;
     screen)
       printf '%s\n' \
-        '  u screen                    attach, or start when none exists' \
-        '  u screen ls' \
-        '  u screen new [name]' \
-        '  u screen attach <name>' \
-        '  u screen detach' \
-        '  u screen kill [name] [--yes]'
+        '  u screen            attach/return; choose when several exist' \
+        '  u screen a|r [name] same, with an optional session name' \
+        '  u screen l          list sessions' \
+        '  u screen n [name]   start a new session' \
+        '  u screen d          detach' \
+        '  u screen k [name] [--yes]  kill a session'
       ;;
     q)
       printf '%s\n' \
@@ -704,6 +744,12 @@ u_usage() {
       ;;
     _RC)
       printf '%s\n' '  u _RC <code> [message...]'
+      ;;
+    _PATH)
+      printf '%s\n' '  u _PATH    # compatibility: DIR="$(eval "$(u _PATH)")"'
+      ;;
+    _PATHFULL)
+      printf '%s\n' '  u _PATHFULL    # compatibility: FILE="$(eval "$(u _PATHFULL)")"'
       ;;
     _path)
       printf '%s\n' '  u _path'
@@ -991,6 +1037,25 @@ u_update_urls() {
   done
 }
 
+# Indexed mirrors for `u self-update N` and `u ex u N`.
+u_mirror_urls() {
+  printf '1|https://cdn.jsdelivr.net/gh/%s@%s/u\n' "$U_REPO" "$U_BRANCH"
+  printf '2|https://fastgit.cc/%s\n' "$U_RAW"
+  printf '3|https://cdn.akaere.online/%s\n' "$U_RAW"
+  printf '4|https://ghproxy.monkeyray.net/%s\n' "$U_RAW"
+  printf '5|http://ghfast.top/%s\n' "$U_RAW"
+  printf '6|http://gh.ddlc.top/%s\n' "$U_RAW"
+  printf '7|%s\n' "$U_RAW"
+}
+
+u_mirror_list() {
+  u_mirror_urls | awk -F'|' '{ printf "%s\t%s\n", $1, $2 }'
+}
+
+u_mirror_url() {
+  u_mirror_urls | awk -F'|' -v n="$1" '$1 == n { print $2; exit }'
+}
+
 # True when version $1 is greater than or equal to $2.
 u_version_ge() {
   local a=$1 b=$2 i=1 x y
@@ -1009,6 +1074,29 @@ u_version_ge() {
 
 u_cmd_self_update() {
   u_ensure_dirs
+  local only="" only_url="" urls=""
+  case "${1:-}" in
+    "")
+      ;;
+    --list|list|-l)
+      u_mirror_list
+      return 0
+      ;;
+    *[!0-9]*)
+      u_die 2 "usage: u self-update [mirror-index|--list]"
+      ;;
+    *)
+      only=$1
+      ;;
+  esac
+  if [ -n "$only" ]; then
+    only_url=$(u_mirror_url "$only")
+    [ -n "$only_url" ] || u_die 2 "no mirror $only (see: u self-update --list)"
+    urls=$only_url
+  else
+    urls=$(u_update_urls)
+  fi
+
   local tmp="$U_DIR/.u.new.$$"
   local url ok=0 newver=""
   while IFS= read -r url; do
@@ -1029,7 +1117,7 @@ u_cmd_self_update() {
     fi
     rm -f "$tmp"
   done <<EOF
-$(u_update_urls)
+$urls
 EOF
   if [ "$ok" = 0 ]; then
     rm -f "$tmp"
@@ -1645,7 +1733,7 @@ u_trash_rm() {
 }
 
 u_trash_empty() {
-  u_confirm "delete every entry in $U_TRASH?" || return 1
+  u_confirm_danger "delete every entry in $U_TRASH?" || return 1
   find "$U_TRASH" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
   printf 'trash emptied\n'
 }
@@ -1675,7 +1763,7 @@ u_trash_clean() {
     return 0
   fi
   printf '%s' "$target"
-  u_confirm "delete the entries listed above?" || return 1
+  u_confirm_danger "delete the entries listed above?" || return 1
   local old_ifs=$IFS
   IFS=$'\n'
   for id in $target; do
@@ -2509,7 +2597,7 @@ u_cmd_port() {
       [ -n "$pid" ] || u_die 1 "no listener found on port $n"
       printf 'port %s -> pid %s\n' "$n" "$pid"
       ps -o pid,ppid,user,command -p "$pid" 2>/dev/null || true
-      u_confirm "kill pid $pid?" || return 1
+      u_confirm_danger "kill pid $pid?" || return 1
       kill "$pid" 2>/dev/null || u_die 1 "kill failed for pid $pid"
       sleep 1
       if kill -0 "$pid" 2>/dev/null; then
@@ -2618,13 +2706,13 @@ u_cmd_proc() {
       case "$target" in
         *[!0-9]*)
           ps aux | grep -F -- "$target" | grep -v grep || u_die 1 "no process matches: $target"
-          u_confirm "kill every process matching $target?" || return 1
+          u_confirm_danger "kill every process matching $target?" || return 1
           pkill -f "$target" 2>/dev/null || u_die 1 "pkill failed: $target"
           printf 'sent TERM to processes matching %s\n' "$target"
           ;;
         *)
           ps -o pid,command -p "$target" 2>/dev/null || u_die 1 "pid not found: $target"
-          u_confirm "kill pid $target?" || return 1
+          u_confirm_danger "kill pid $target?" || return 1
           kill "$target" 2>/dev/null || u_die 1 "kill failed: $target"
           printf 'sent TERM to pid %s\n' "$target"
           ;;
@@ -2635,6 +2723,28 @@ u_cmd_proc() {
 
 u_screen_sessions() {
   screen -ls 2>/dev/null | awk '/Detached|Attached/ { print $1 }'
+}
+
+u_screen_count() {
+  printf '%s\n' "$1" | grep -c .
+}
+
+# Attach or reattach. -d detaches an attached session first.
+u_screen_attach() {
+  screen -d -r "$1"
+}
+
+# One session: return it. Many: ask, with [0] as the default.
+u_screen_pick() {
+  local sessions count
+  sessions=$(u_screen_sessions)
+  count=$(u_screen_count "$sessions")
+  [ "$count" -gt 0 ] || return 1
+  if [ "$count" -eq 1 ]; then
+    printf '%s\n' "$sessions"
+    return 0
+  fi
+  u_choose "choose a screen session:" $sessions
 }
 
 #heavy
@@ -2650,53 +2760,51 @@ u_cmd_screen() {
   set -- "${argv[@]}"
   local sub=${1:-}
   case "$sub" in
-    "")
-      [ -z "${STY:-}" ] || u_die 4 "already inside screen; use: u screen detach"
-      local sessions
+    ""|-r|-a|a|at|att|attach|r|re|ret|return|resume)
+      shift || true
+      [ -z "${STY:-}" ] || u_die 4 "already inside screen; use: u screen d"
+      local target=${1:-}
+      if [ -n "$target" ]; then
+        u_screen_attach "$target"
+        return
+      fi
+      local sessions count
       sessions=$(u_screen_sessions)
-      if [ -z "$sessions" ]; then
-        [ -t 0 ] || u_die 4 "screen needs a tty; run u screen new <name> from a terminal"
+      count=$(u_screen_count "$sessions")
+      if [ "$count" -eq 0 ]; then
+        [ -t 0 ] || u_die 4 "screen needs a tty; run u screen n <name> from a terminal"
         screen -S u
-      elif [ "$(printf '%s\n' "$sessions" | wc -l | tr -d ' ')" = 1 ]; then
-        screen -r "$sessions"
+      elif [ "$count" -eq 1 ]; then
+        u_screen_attach "$sessions"
       else
         local pick
         pick=$(u_choose "choose a screen session:" $sessions) || {
-          printf '%s\n' "$sessions"
-          u_die 2 "choose a session: u screen attach <name>"
+          printf '%s\n' "$sessions" >&2
+          u_die 2 "choose a session: u screen a <name>"
         }
-        screen -r "$pick"
+        u_screen_attach "$pick"
       fi
       ;;
-    ls|list)
+    ls|list|l)
       if ! screen -ls 2>/dev/null; then
         printf 'no screen sessions\n'
       fi
       ;;
-    new)
+    new|n)
       [ -z "${STY:-}" ] || u_die 4 "already inside screen"
       shift
       local name=${1:-u}
       [ -t 0 ] || u_die 4 "screen needs a tty"
       screen -S "$name"
       ;;
-    attach|a|r)
-      shift
-      [ "$#" -ge 1 ] || u_die 2 "usage: u screen attach <name>"
-      local target=$1
-      if ! screen -ls 2>/dev/null | grep -qF "$target"; then
-        u_die 1 "no screen session matches: $target"
-      fi
-      screen -r "$target"
-      ;;
-    detach)
+    detach|d)
       if [ -n "${STY:-}" ]; then
         screen -X detach
       else
         screen -d
       fi
       ;;
-    kill)
+    kill|k)
       shift
       local sessions target
       sessions=$(u_screen_sessions)
@@ -2705,21 +2813,17 @@ u_cmd_screen() {
         target=$STY
       fi
       if [ -z "$target" ]; then
-        if [ "$(printf '%s\n' "$sessions" | grep -c .)" = 1 ]; then
-          target=$sessions
-        else
-          u_die 2 "usage: u screen kill <name> (or run inside the session)"
-        fi
+        target=$(u_screen_pick) || u_die 2 "usage: u screen k <name>"
       fi
       if ! printf '%s\n' "$sessions" | grep -qF "$target"; then
         u_die 1 "no screen session matches: $target"
       fi
-      u_confirm "quit screen session $target?" || return 1
+      u_confirm_danger "quit screen session $target?" || return 1
       screen -S "$target" -X quit
       printf 'quit %s\n' "$target"
       ;;
     *)
-      u_die 2 "usage: u screen [ls|new|attach|detach|kill]"
+      u_die 2 "usage: u screen [a|r|ls|n|d|k] [name]"
       ;;
   esac
 }
@@ -2947,7 +3051,7 @@ u_cmd_g() {
       shift
       [ "$#" -ge 1 ] || u_die 2 "usage: u g reset <ref> [--yes]"
       local ref=$1
-      u_confirm "hard reset $PWD to $ref?" || return 1
+      u_confirm_danger "hard reset $PWD to $ref?" || return 1
       git reset --hard "$ref"
       ;;
     branches|br)
@@ -3086,7 +3190,7 @@ u_cmd_dk() {
       command docker load -i "$1"
       ;;
     clean)
-      u_confirm "remove unused docker data?" || return 1
+      u_confirm_danger "remove unused docker data?" || return 1
       command docker system prune -f
       ;;
     *)
@@ -3389,7 +3493,38 @@ u_cmd_log() {
   fi
 }
 
+u_cmd_ex() {
+  local key=${1:-}
+  shift || true
+  case "$key" in
+    u|update) u_cmd_self_update "$@" ;;
+    m|mirror|mirrors) u_mirror_list ;;
+    d|doctor) u_cmd_doctor "$@" ;;
+    p|pkg) u_cmd_pkg "$@" ;;
+    s|screen) u_cmd_screen "$@" ;;
+    q) u_cmd_q "$@" ;;
+    t|trash) u_cmd_trash "$@" ;;
+    i|ip) u_cmd_ip "$@" ;;
+    f|find) u_cmd_find "$@" ;;
+    o|open) u_cmd_open "$@" ;;
+    h|help|"") u_usage ex ;;
+    *) u_die 2 "unknown extra: $key (see: u help ex)" ;;
+  esac
+}
+
 # --- debug helpers ---------------------------------------------------------
+u_cmd__PATH() {
+  cat <<'EOS'
+echo "$(cd -- "$(dirname "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 && pwd -P)"
+EOS
+}
+
+u_cmd__PATHFULL() {
+  cat <<'EOS'
+echo "$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/$(basename "${BASH_SOURCE[0]:-$0}")"
+EOS
+}
+
 u_cmd__path() {
   printf '%s\n' "$U_SELF_DIR"
 }
@@ -3404,36 +3539,10 @@ u_cmd__catalog() {
 
 u_cmd__strict() {
   cat <<'EOS'
-# u _strict: dispatch a plain function-based script by name.
-cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 || true
-if ! declare -F help >/dev/null 2>&1; then
-  help() {
-    local _fn
-    compgen -A function | sort | while IFS= read -r _fn; do
-      case "$_fn" in
-        _*) ;;
-        *) printf '%s\n' "$_fn" ;;
-      esac
-    done
-  }
-fi
-_strict_has() { declare -F "$1" >/dev/null 2>&1; }
-_strict_run() {
-  local _fn="${1:-}"
-  if [ -z "$_fn" ]; then
-    help
-    return 0
-  fi
-  if _strict_has "$_fn"; then
-    shift || true
-    "$_fn" "$@"
-    return $?
-  fi
-  printf 'u: function not found: %s\n' "$_fn" >&2
-  printf 'available functions:\n' >&2
-  help >&2
-  return 2
-}
+cd -- "$(dirname -- "${BASH_SOURCE[0]:-$0}")" >/dev/null 2>&1 || true;
+if ! declare -F help >/dev/null 2>&1; then help() { local _fn; compgen -A function | sort | while IFS= read -r _fn; do if [ "${_fn#_}" = "$_fn" ]; then printf '%s\n' "$_fn"; fi; done; }; fi;
+_strict_has() { declare -F "$1" >/dev/null 2>&1; };
+_strict_run() { local _fn="${1:-}"; if [ -z "$_fn" ]; then help; return 0; fi; if _strict_has "$_fn"; then shift || true; "$_fn" "$@"; return $?; fi; printf 'u: function not found: %s\n' "$_fn" >&2; printf 'available functions:\n' >&2; help >&2; return 2; };
 _strict_run "$@"
 EOS
 }
