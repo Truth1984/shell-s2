@@ -1042,26 +1042,15 @@ u_download_to() {
 
 u_update_urls() {
   [ -n "${U_UPDATE_URL:-}" ] && printf '%s\n' "$U_UPDATE_URL"
-  printf 'https://cdn.jsdelivr.net/gh/%s@%s/u\n' "$U_REPO" "$U_BRANCH"
-  printf '%s\n' "$U_RAW"
-  local prefix
-  for prefix in \
-    "https://fastgit.cc/" \
-    "https://cdn.akaere.online/" \
-    "https://ghproxy.monkeyray.net/" \
-    "http://ghfast.top/" \
-    "http://gh.ddlc.top/"
-  do
-    printf '%s%s\n' "$prefix" "$U_RAW"
-  done
+  u_mirror_urls | cut -d'|' -f2
 }
 
 # Indexed mirrors for `u self-update N` and `u ex u N`.
 u_mirror_urls() {
-  printf '1|https://cdn.jsdelivr.net/gh/%s@%s/u\n' "$U_REPO" "$U_BRANCH"
-  printf '2|https://fastgit.cc/%s\n' "$U_RAW"
-  printf '3|https://cdn.akaere.online/%s\n' "$U_RAW"
-  printf '4|https://ghproxy.monkeyray.net/%s\n' "$U_RAW"
+  printf '1|https://cdn.akaere.online/%s\n' "$U_RAW"
+  printf '2|https://ghproxy.monkeyray.net/%s\n' "$U_RAW"
+  printf '3|https://fastgit.cc/%s\n' "$U_RAW"
+  printf '4|https://cdn.jsdelivr.net/gh/%s@%s/u\n' "$U_REPO" "$U_BRANCH"
   printf '5|http://ghfast.top/%s\n' "$U_RAW"
   printf '6|http://gh.ddlc.top/%s\n' "$U_RAW"
   printf '7|%s\n' "$U_RAW"

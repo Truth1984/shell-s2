@@ -51,10 +51,10 @@ if [ -n "${U_UPDATE_URL:-}" ]; then
   URLS="$U_UPDATE_URL
 "
 fi
-URLS="${URLS}https://cdn.jsdelivr.net/gh/${REPO}@${BRANCH}/u
-https://fastgit.cc/${RAW}
-https://cdn.akaere.online/${RAW}
+URLS="${URLS}https://cdn.akaere.online/${RAW}
 https://ghproxy.monkeyray.net/${RAW}
+https://fastgit.cc/${RAW}
+https://cdn.jsdelivr.net/gh/${REPO}@${BRANCH}/u
 http://ghfast.top/${RAW}
 http://gh.ddlc.top/${RAW}
 ${RAW}"

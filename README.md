@@ -26,20 +26,20 @@ Maintainers should read `.agent/private/instruction.md` before changing code.
 China-first: the installer and `u` are fetched through a mirror.
 
 ```sh
-curl -fsSL https://fastgit.cc/https://raw.githubusercontent.com/Truth1984/shell-s2/main/setup.sh \
-  | U_UPDATE_URL=https://fastgit.cc/https://raw.githubusercontent.com/Truth1984/shell-s2/main/u bash
-```
-
-If `fastgit.cc` is down, use one of these (they may lag one release):
-
-```sh
-# cdn.akaere.online
 curl -fsSL https://cdn.akaere.online/https://raw.githubusercontent.com/Truth1984/shell-s2/main/setup.sh \
   | U_UPDATE_URL=https://cdn.akaere.online/https://raw.githubusercontent.com/Truth1984/shell-s2/main/u bash
+```
 
+If `cdn.akaere.online` is down, use one of these (they may lag one release):
+
+```sh
 # ghproxy.monkeyray.net
 curl -fsSL https://ghproxy.monkeyray.net/https://raw.githubusercontent.com/Truth1984/shell-s2/main/setup.sh \
   | U_UPDATE_URL=https://ghproxy.monkeyray.net/https://raw.githubusercontent.com/Truth1984/shell-s2/main/u bash
+
+# fastgit.cc
+curl -fsSL https://fastgit.cc/https://raw.githubusercontent.com/Truth1984/shell-s2/main/setup.sh \
+  | U_UPDATE_URL=https://fastgit.cc/https://raw.githubusercontent.com/Truth1984/shell-s2/main/u bash
 ```
 
 Direct GitHub, outside mainland China or with a working proxy:
