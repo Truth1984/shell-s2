@@ -87,6 +87,9 @@ u ip local                   # private IP
 u trash ./old-build          # move to trash
 u trash ls                   # id, time, size, original path
 u trash undo <id>            # restore
+u cpf report.pdf             # paste real files in Finder/Explorer
+u cpo r ./src ./notes.md     # record sources
+u cpo t 0 ~/Documents/archive # copy record 0; conflicts prompt
 u find "TODO" src            # content search (rg, ag, then grep)
 u find --name "*.md" .       # file name search
 
@@ -113,7 +116,7 @@ machine view is `u commands` (TSV) and `u --json commands`.
 | Group | Commands |
 | --- | --- |
 | core | `*help`, `version`, `commands`, `*setup`, `self-update`, `*doctor`, `*os`, `has`, `env`, `*np`, `*pkg`, `ex` |
-| fs | `*trash`, `stat`, `*find`, `recent`, `zip` |
+| fs | `*trash`, `*cpf`, `cpo`, `stat`, `*find`, `recent`, `zip` |
 | text | `str`, `*date`, `b64`, `calc`, `*pw`, `uuid`, `clip` |
 | net | `*ip`, `*get`, `post`, `*dl`, `dns` |
 | proc | `*port`, `*pid`, `*proc`, `*screen` |
@@ -219,6 +222,7 @@ Each command has a safe default and a short subcommand:
 - `u svc l|st|up|down|re|on|off`; `u port l|f|k`; `u proc c|m|k`.
 - `u date f|e|s|a|o`; `u os i|p|a`; `u zip l|u`; `u ip l|a`.
 - `u screen a|r` attaches; `u self-update l` lists mirrors.
+- `u cpo r|t|l|d` records, copies, lists and deletes; `u cpf` copies files.
 
 Where a name is missing and several candidates exist, `u` lists them and
 defaults to `[0]`.

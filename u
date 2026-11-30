@@ -14,7 +14,7 @@
 # Exit codes: 0 ok, 1 failure or predicate false, 2 usage, 3 missing dependency,
 # 4 environment, 5 conflict or lock.
 
-U_VERSION="2.3.0"
+U_VERSION="2.4.0"
 U_NAME="u"
 U_REPO="Truth1984/shell-s2"
 U_BRANCH="main"
@@ -427,6 +427,8 @@ np|core|1|run a command with proxy variables cleared
 pkg|core|1|install, update, remove and search packages
 ex|core|0|shortcut dispatcher (u ex u [mirror], m, d, p, s, q, t, i, f, o)
 trash|fs|1|move files to trash, list, undo, clean
+cpf|fs|1|copy files to the file clipboard
+cpo|fs|0|record paths and copy with conflict prompts
 stat|fs|0|print size and mtime of a path
 find|fs|1|search file contents or names
 recent|fs|0|list recently modified files
@@ -588,6 +590,17 @@ u_usage() {
         '  u trash d|rm [id]             delete, or pick an entry' \
         '  u trash c|clean [days]        delete entries older than days (90)' \
         '  u trash e|empty --yes         delete every entry'
+      ;;
+    cpf)
+      printf '%s\n' '  u cpf <path...>          copy real files; paste in Finder/Explorer/file manager'
+      ;;
+    cpo)
+      printf '%s\n' \
+        '  u cpo r|record <path...>       record paths with indexes' \
+        '  u cpo t|to [index] [target]    copy record (default 0) to target (default .)' \
+        '  u cpo t ... --force|--skip     overwrite or skip all conflicts' \
+        '  u cpo l|list                   list records' \
+        '  u cpo d|delete [index]         delete a record, or pick one'
       ;;
     stat)
       printf '%s\n' '  u stat [--json] [--bytes] [--epoch] <path>'
@@ -780,6 +793,8 @@ u_usage() {
     trash) printf '%s\n' '  u trash ./old-report' '  u trash ls' '  u trash undo 1764050000-1234' ;;
     find) printf '%s\n' '  u find "TODO" .' '  u find --name "*.md" ~/Documents' '  u find --context 2 "fixme" src' ;;
     date) printf '%s\n' '  u date' '  u date epoch "2026-11-25 12:00:00"' '  u date older "2020-01-01" "2021-01-01"' ;;
+    cpf) printf '%s\n' '  u cpf ./report.pdf ./figure.png' ;;
+    cpo) printf '%s\n' '  u cpo r ./src ./notes.md' '  u cpo t 0 ~/Documents/archive' '  u cpo l' ;;
     q) printf '%s\n' '  u q add deploy "cd ~/app && git pull && make"' '  u q deploy' ;;
     ip) printf '%s\n' '  u ip' '  u ip local' ;;
     port) printf '%s\n' '  u port 8080' '  u port free 8080' ;;
@@ -2098,6 +2113,300 @@ u_cmd_zip() {
   printf '%s\n' "$out"
 }
 
+# --- recorded copy operation ----------------------------------------------
+u_cpo_file() {
+  local f="${U_CPO_FILE:-${TMPDIR:-/tmp}/u-cpo-$(id -u 2>/dev/null || printf u).list}"
+  case "$f" in
+    "~/"*) f="$HOME/${f#\~/}" ;;
+  esac
+  printf '%s\n' "$f"
+}
+
+u_cpo_count() {
+  local f
+  f=$(u_cpo_file)
+  if [ -f "$f" ]; then
+    wc -l <"$f" | tr -d ' '
+  else
+    printf '0'
+  fi
+}
+
+u_cpo_list() {
+  local f
+  f=$(u_cpo_file)
+  [ -s "$f" ] || return 0
+  awk '{ printf "%d\t%s\n", NR - 1, $0 }' "$f"
+}
+
+u_cpo_get() {
+  local idx=$1 f total
+  case "$idx" in ''|*[!0-9]*) return 1 ;; esac
+  f=$(u_cpo_file)
+  [ -f "$f" ] || return 1
+  total=$(u_cpo_count)
+  [ "$idx" -lt "$total" ] || return 1
+  sed -n "$((idx + 1))p" "$f"
+}
+
+u_cpo_record() {
+  [ "$#" -gt 0 ] || u_die 2 "usage: u cpo r <path...>"
+  local f p abs idx rc=0
+  f=$(u_cpo_file)
+  mkdir -p "$(dirname "$f")" || u_die 4 "cannot create $(dirname "$f")"
+  for p in "$@"; do
+    if [ ! -e "$p" ]; then
+      u_err "not found: $p"
+      rc=1
+      continue
+    fi
+    abs=$(u_abs "$p") || {
+      u_err "cannot resolve: $p"
+      rc=1
+      continue
+    }
+    idx=$(u_cpo_count)
+    printf '%s\n' "$abs" >>"$f" || {
+      u_err "cannot write $f"
+      rc=1
+      continue
+    }
+    printf '%s\t%s\n' "$idx" "$abs"
+  done
+  return "$rc"
+}
+
+u_cpo_pick_index() {
+  local list count
+  list=$(u_cpo_list)
+  count=$(printf '%s\n' "$list" | grep -c .)
+  [ "$count" -gt 0 ] || return 1
+  if [ "$count" -eq 1 ]; then
+    printf '%s\n' "$list" | cut -f1
+    return 0
+  fi
+  printf '%s\n' "$list" >&2
+  u_choose "choose a record:" $(printf '%s\n' "$list" | cut -f1)
+}
+
+u_cpo_delete() {
+  local f idx rc=0
+  f=$(u_cpo_file)
+  [ -s "$f" ] || u_die 1 "no records"
+  if [ "$#" -eq 0 ]; then
+    idx=$(u_cpo_pick_index) || u_die 2 "no record selected"
+    set -- "$idx"
+  fi
+  for idx in $(printf '%s\n' "$@" | sort -rn -u); do
+    case "$idx" in
+      ''|*[!0-9]*) u_err "invalid index: $idx"; rc=1; continue ;;
+    esac
+    if [ "$idx" -ge "$(u_cpo_count)" ]; then
+      u_err "index out of range: $idx"
+      rc=1
+      continue
+    fi
+    awk -v n="$((idx + 1))" 'NR != n' "$f" >"$f.$$" && mv "$f.$$" "$f"
+    printf 'deleted\t%s\n' "$idx"
+  done
+  return "$rc"
+}
+
+u_cpo_unique() {
+  local dest=$1 dir base stem ext n=1 candidate
+  dir=$(dirname "$dest")
+  base=$(basename "$dest")
+  case "$base" in
+    .*.*) stem=${base%.*}; ext=".${base##*.}" ;;
+    .*) stem=$base; ext="" ;;
+    *.*) stem=${base%.*}; ext=".${base##*.}" ;;
+    *) stem=$base; ext="" ;;
+  esac
+  while :; do
+    candidate="$dir/$stem ($n)$ext"
+    if [ ! -e "$candidate" ]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+    n=$((n + 1))
+  done
+}
+
+# Prompt per conflict. Default is skip; [a]ll overwrite and [k]eep all set flags.
+u_cpo_ask() {
+  local dest=$1 a tries=0
+  U_CPO_CONFLICT=1
+  U_CPO_ACTION=s
+  if [ "$U_CPO_FORCE" = 1 ]; then
+    U_CPO_ACTION=o
+    return 0
+  fi
+  if [ "$U_CPO_SKIP" = 1 ]; then
+    U_CPO_SKIPPED=$((U_CPO_SKIPPED + 1))
+    return 0
+  fi
+  if [ ! -t 0 ]; then
+    u_warn "exists, skipped: $dest"
+    U_CPO_SKIP=1
+    U_CPO_SKIPPED=$((U_CPO_SKIPPED + 1))
+    return 0
+  fi
+  printf 'conflict: %s\n' "$dest" >&2
+  printf '  [s]kip (default)  [o]verwrite  [r]ename  [a]ll overwrite  [k]eep all  [q]uit\n' >&2
+  while [ "$tries" -lt 5 ]; do
+    printf 'choice [s]: ' >&2
+    read -r a || a=s
+    case "$a" in
+      ""|s|S)
+        U_CPO_SKIPPED=$((U_CPO_SKIPPED + 1))
+        return 0
+        ;;
+      o|O)
+        U_CPO_ACTION=o
+        return 0
+        ;;
+      r|R)
+        U_CPO_ACTION=r
+        return 0
+        ;;
+      a|A)
+        U_CPO_FORCE=1
+        U_CPO_ACTION=o
+        return 0
+        ;;
+      k|K)
+        U_CPO_SKIP=1
+        U_CPO_SKIPPED=$((U_CPO_SKIPPED + 1))
+        return 0
+        ;;
+      q|Q)
+        U_CPO_ABORT=1
+        U_CPO_ACTION=q
+        return 0
+        ;;
+      *)
+        printf 'enter s, o, r, a, k or q\n' >&2
+        ;;
+    esac
+    tries=$((tries + 1))
+  done
+  U_CPO_SKIPPED=$((U_CPO_SKIPPED + 1))
+  return 0
+}
+
+u_cpo_copy() {
+  local src=$1 dest=$2 action child
+  [ "$U_CPO_ABORT" = 1 ] && return 0
+  if [ -d "$src" ]; then
+    if [ -e "$dest" ] && [ ! -d "$dest" ]; then
+      u_cpo_ask "$dest"
+      action=$U_CPO_ACTION
+      case "$action" in
+        o) rm -f "$dest" || { u_err "cannot replace $dest"; U_CPO_FAILED=1; return 1; } ;;
+        r) dest=$(u_cpo_unique "$dest") ;;
+        s|q) return 0 ;;
+      esac
+    fi
+    if ! mkdir -p "$dest"; then
+      u_err "cannot create $dest"
+      U_CPO_FAILED=1
+      return 1
+    fi
+    for child in "$src"/* "$src"/.[!.]* "$src"/..?*; do
+      [ -e "$child" ] || [ -L "$child" ] || continue
+      u_cpo_copy "$child" "$dest/$(basename "$child")"
+    done
+  else
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+      u_cpo_ask "$dest"
+      action=$U_CPO_ACTION
+      case "$action" in
+        o) ;;
+        r) dest=$(u_cpo_unique "$dest") ;;
+        s|q) return 0 ;;
+      esac
+    fi
+    if cp -p "$src" "$dest" 2>/dev/null; then
+      U_CPO_COPIED=$((U_CPO_COPIED + 1))
+    else
+      u_err "copy failed: $src -> $dest"
+      U_CPO_FAILED=1
+    fi
+  fi
+}
+
+u_cpo_to() {
+  local force=0 skip=0 args=() a idx=0 target="." source dest source_abs target_abs
+  for a in "$@"; do
+    case "$a" in
+      --force|-f) force=1 ;;
+      --skip|-s) skip=1 ;;
+      *) args+=("$a") ;;
+    esac
+  done
+  set -- "${args[@]}"
+  case "${1:-}" in
+    "") ;;
+    *[!0-9]*) target=$1; shift ;;
+    *) idx=$1; shift; if [ -n "${1:-}" ]; then target=$1; shift; fi ;;
+  esac
+  [ "$#" -eq 0 ] || u_die 2 "usage: u cpo t [index] [target] [--force|--skip]"
+  source=$(u_cpo_get "$idx") || u_die 1 "no record at index $idx"
+  [ -e "$source" ] || u_die 1 "recorded path no longer exists: $source"
+  target=$(u_expand "$target")
+  [ -n "$target" ] || target="."
+  if [ -e "$target" ] && [ ! -d "$target" ]; then
+    u_die 1 "target is not a directory: $target"
+  fi
+  mkdir -p "$target" || u_die 4 "cannot create $target"
+  source_abs=$(u_abs "$source")
+  target_abs=$(u_abs "$target")
+  dest="$target_abs/$(basename "$source")"
+  [ "$dest" = "$source_abs" ] && u_die 5 "source and destination are the same"
+  if [ -d "$source" ]; then
+    case "$target_abs/" in
+      "$source_abs"/*) u_die 5 "target is inside the source" ;;
+    esac
+  fi
+  U_CPO_FORCE=$force
+  U_CPO_SKIP=$skip
+  U_CPO_ABORT=0
+  U_CPO_FAILED=0
+  U_CPO_CONFLICT=0
+  U_CPO_COPIED=0
+  U_CPO_SKIPPED=0
+  U_CPO_ACTION=""
+  u_cpo_copy "$source" "$dest"
+  printf 'copied %s file(s), skipped %s\n' "$U_CPO_COPIED" "$U_CPO_SKIPPED"
+  [ "$U_CPO_ABORT" = 1 ] && return 5
+  [ "$U_CPO_FAILED" = 1 ] && return 1
+  [ "$U_CPO_SKIPPED" -gt 0 ] && return 1
+  return 0
+}
+
+u_cmd_cpo() {
+  case "${1:-}" in
+    ""|l|list)
+      u_cpo_list
+      ;;
+    r|record|a|add)
+      shift
+      u_cpo_record "$@"
+      ;;
+    t|to)
+      shift
+      u_cpo_to "$@"
+      ;;
+    d|delete|rm)
+      shift
+      u_cpo_delete "$@"
+      ;;
+    *)
+      u_die 2 "usage: u cpo [r <path...>|t [index] [target]|l|d [index]]"
+      ;;
+  esac
+}
+
 # --- text and data ---------------------------------------------------------
 u_cmd_str() {
   local op=${1:-}
@@ -2270,15 +2579,8 @@ u_cmd_uuid() {
   fi
 }
 
-u_cmd_clip() {
-  local input
-  if [ "$#" -gt 0 ]; then
-    input="$*"
-  elif [ ! -t 0 ]; then
-    input=$(cat)
-  else
-    u_die 2 "usage: u clip [text] (or pipe text in)"
-  fi
+u_clip_text() {
+  local input=$1
   if [ "$U_OS" = mac ]; then
     printf '%s' "$input" | pbcopy
   elif [ "$U_OS" = windows ]; then
@@ -2290,8 +2592,98 @@ u_cmd_clip() {
   elif u_has_cmd xsel; then
     printf '%s' "$input" | xsel --clipboard --input
   else
-    u_die 3 "no clipboard command found"
+    return 1
   fi
+}
+
+u_cmd_clip() {
+  local input
+  if [ "$#" -gt 0 ]; then
+    input="$*"
+  elif [ ! -t 0 ]; then
+    input=$(cat)
+  else
+    u_die 2 "usage: u clip [text] (or pipe text in)"
+  fi
+  u_clip_text "$input" || u_die 3 "no clipboard command found"
+}
+
+u_file_uri() {
+  local p=$1
+  p=${p//%/%25}
+  p=${p// /%20}
+  p=${p//#/%23}
+  p=${p//\?/%3F}
+  printf 'file://%s\n' "$p"
+}
+
+# Put real file references on the clipboard. Falls back to text paths.
+u_clipboard_files() {
+  [ "$#" -gt 0 ] || return 1
+  local p ps pwin uri_list target payload
+  case "$U_OS" in
+    mac)
+      if u_has_cmd osascript; then
+        if osascript - "$@" >/dev/null 2>&1 <<'EOS'
+on run argv
+  set theFiles to {}
+  repeat with p in argv
+    set end of theFiles to POSIX file (p as text)
+  end repeat
+  set the clipboard to theFiles
+end run
+EOS
+        then
+          return 0
+        fi
+      fi
+      ;;
+    windows)
+      if u_has_cmd powershell.exe; then
+        ps=""
+        for p in "$@"; do
+          if u_has_cmd cygpath; then pwin=$(cygpath -w "$p"); else pwin=$p; fi
+          pwin=${pwin//\'/\'\'}
+          ps="${ps},'${pwin}'"
+        done
+        if powershell.exe -NoProfile -Command "Set-Clipboard -LiteralPath @(${ps#,})" >/dev/null 2>&1; then
+          return 0
+        fi
+      fi
+      ;;
+    linux)
+      uri_list=""
+      for p in "$@"; do uri_list="${uri_list}$(u_file_uri "$p")"$'\r\n'; done
+      target="text/uri-list"
+      payload="$uri_list"
+      case "${XDG_CURRENT_DESKTOP:-}" in
+        *[Gg][Nn][Oo][Mm][Ee]*)
+          target="x-special/gnome-copied-files"
+          payload="copy"$'\n'"$uri_list"
+          ;;
+      esac
+      if u_has_cmd wl-copy; then
+        printf '%s' "$payload" | wl-copy --type "$target" 2>/dev/null && return 0
+      elif u_has_cmd xclip; then
+        printf '%s' "$payload" | xclip -selection clipboard -t "$target" 2>/dev/null && return 0
+      fi
+      ;;
+  esac
+  u_warn "file clipboard unavailable; copied the paths as text"
+  u_clip_text "$(printf '%s\n' "$@")"
+}
+
+#heavy
+u_cmd_cpf() {
+  [ "$#" -gt 0 ] || u_die 2 "usage: u cpf <path...>"
+  local p abs paths=()
+  for p in "$@"; do
+    [ -e "$p" ] || u_die 1 "not found: $p"
+    abs=$(u_abs "$p") || u_die 1 "cannot resolve: $p"
+    paths+=("$abs")
+  done
+  u_clipboard_files "${paths[@]}" || u_die 3 "no clipboard command found"
+  printf 'copied %s path(s) to the clipboard\n' "${#paths[@]}"
 }
 
 # --- network ---------------------------------------------------------------

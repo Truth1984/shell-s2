@@ -27,6 +27,7 @@ environment:
   COMPOSE_FILE: {default: "", description: "compose file override"}
   EDITOR: {default: "", description: "editor for u edit and u q edit"}
   U_ENV_FILE: {default: "~/.bash_env", description: "file read by u clone for user and clone directory defaults"}
+  U_CPO_FILE: {default: "$TMPDIR/u-cpo-<uid>.list", description: "record file for u cpo"}
 
 commands:
   - name: help
@@ -107,6 +108,18 @@ commands:
     usage: "u trash [<path...>|l|u [id]|d [id]|c [days]|e]"
     summary: "move files to trash, list, undo, clean"
     exits: "0 ok; 1 failure; 2 usage; 3 missing dependency; 4 environment; 5 conflict"
+  - name: cpf
+    group: fs
+    heavy: true
+    usage: "u cpf <path...>"
+    summary: "copy files to the file clipboard"
+    exits: "0 ok; 1 failure; 3 missing dependency"
+  - name: cpo
+    group: fs
+    heavy: false
+    usage: "u cpo [r <path...>|t [index] [target]|l|d [index]]"
+    summary: "record paths and copy them with per-conflict prompts"
+    exits: "0 ok; 1 failure or skipped conflict; 2 usage; 5 aborted"
   - name: stat
     group: fs
     heavy: false

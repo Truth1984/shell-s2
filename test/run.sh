@@ -9,6 +9,7 @@ trap 'rm -rf "$TMP"' EXIT
 export U_DIR="$TMP/state"
 export TZ=UTC
 unset U_GIT_USER U_CLONE_DIR
+export U_CPO_FILE="$TMP/cpo.list"
 mkdir -p "$U_DIR"
 
 PASS=0
@@ -70,8 +71,8 @@ check_not_contains() {
 # --- syntax and identity ---------------------------------------------------
 check_rc "bash -n u" 0 bash -n "$U"
 check_rc "bash -n setup.sh" 0 bash -n "$ROOT/setup.sh"
-check_out "version" "2.3.0" "$U" version
-check_out "version json" '{"name":"u","version":"2.3.0"}' "$U" --json version
+check_out "version" "2.4.0" "$U" version
+check_out "version json" '{"name":"u","version":"2.4.0"}' "$U" --json version
 check_rc "help" 0 "$U" help
 check_contains "help legend" "daily command" "$U" help
 check_rc "help unknown" 2 "$U" help nope
@@ -151,7 +152,7 @@ esac
 
 # --- filesystem ------------------------------------------------------------
 check_rc "find content" 0 "$U" find "U_VERSION" "$U"
-check_contains "find content line" 'U_VERSION="2.3.0"' "$U" find "U_VERSION" "$U"
+check_contains "find content line" 'U_VERSION="2.4.0"' "$U" find "U_VERSION" "$U"
 check_rc "find no match" 1 "$U" find "no_such_string_xyz_123" "$U"
 check_rc "find name" 0 "$U" find --name "u" "$ROOT"
 check_rc "stat" 0 "$U" stat "$U"
@@ -195,6 +196,37 @@ check_rc "trash d no id" 0 "$U" trash d
 if [ ! -f "$TMP/work/c.txt" ]; then ok; else bad "trash d did not delete"; fi
 
 if "$U" recent 60 5 --base "$TMP/work" >/dev/null 2>&1; then ok; else bad "recent"; fi
+
+# --- clipboard files and recorded copy ------------------------------------
+check_rc "cpf usage" 2 "$U" cpf
+check_rc "cpf missing" 1 "$U" cpf "$TMP/no-such-file"
+printf 'clip\n' >"$TMP/clip.txt"
+if [ "$(uname -s 2>/dev/null)" = Darwin ] && command -v osascript >/dev/null 2>&1; then
+  mkdir -p "$TMP/clipbin"
+  printf '#!/bin/sh\nexit 0\n' >"$TMP/clipbin/osascript"
+  chmod +x "$TMP/clipbin/osascript"
+  check_rc "cpf fake clipboard" 0 env PATH="$TMP/clipbin:$PATH" "$U" cpf "$TMP/clip.txt"
+fi
+
+mkdir -p "$TMP/cpo/src/dir" "$TMP/cpo/dest"
+printf 'one\n' >"$TMP/cpo/src/a.txt"
+printf 'alpha\n' >"$TMP/cpo/src/dir/b.txt"
+check_contains "cpo record" "a.txt" "$U" cpo r "$TMP/cpo/src/a.txt" "$TMP/cpo/src/dir"
+check_contains "cpo list" "dir" "$U" cpo l
+check_rc "cpo copy file" 0 "$U" cpo t 0 "$TMP/cpo/dest"
+check_out "cpo copied content" "one" cat "$TMP/cpo/dest/a.txt"
+printf 'two\n' >"$TMP/cpo/src/a.txt"
+check_rc "cpo conflict skip" 1 "$U" cpo t 0 "$TMP/cpo/dest"
+check_out "cpo conflict kept old" "one" cat "$TMP/cpo/dest/a.txt"
+check_rc "cpo force" 0 "$U" cpo t 0 "$TMP/cpo/dest" --force
+check_out "cpo force new" "two" cat "$TMP/cpo/dest/a.txt"
+check_rc "cpo copy dir" 0 "$U" cpo t 1 "$TMP/cpo/dest"
+if [ -f "$TMP/cpo/dest/dir/b.txt" ]; then ok; else bad "cpo directory copy"; fi
+check_rc "cpo delete 0" 0 "$U" cpo d 0
+check_contains "cpo one left" "dir" "$U" cpo l
+check_rc "cpo delete picked" 0 "$U" cpo d
+check_out "cpo empty" "" "$U" cpo l
+check_rc "cpo bad index" 1 "$U" cpo t 9 "$TMP/cpo/dest"
 
 # --- quick commands and log ------------------------------------------------
 check_rc "q add" 0 "$U" q add hello "echo hi \"\$1\""
@@ -344,7 +376,7 @@ if grep -qF '# >>> u env >>>' "$TMP/home2/.bash_env" &&
 else
   bad "setup shell blocks"
 fi
-check_out "installed copy version" "2.3.0" "$TMP/setup/bin/u" version
+check_out "installed copy version" "2.4.0" "$TMP/setup/bin/u" version
 
 ver=$("$U" version)
 sed "s/^U_VERSION=\"$ver\"/U_VERSION=\"9.9.9\"/" "$U" >"$TMP/fake-u"
