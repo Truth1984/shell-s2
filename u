@@ -14,7 +14,7 @@
 # Exit codes: 0 ok, 1 failure or predicate false, 2 usage, 3 missing dependency,
 # 4 environment, 5 conflict or lock.
 
-U_VERSION="2.4.0"
+U_VERSION="2.5.0"
 U_NAME="u"
 U_REPO="Truth1984/shell-s2"
 U_BRANCH="main"
@@ -729,6 +729,7 @@ u_usage() {
         '  u dk e|sh <name>' \
         '  u dk r|run <image> [command...]' \
         '  u dk s|stop <name> | d|rm <name>' \
+        '  u dk k|kill [name] [--yes] | k9|kill9 [name] [--yes]' \
         '  u dk sv|save <name> [file] | ld|load <file>'
       ;;
     dc)
@@ -738,7 +739,8 @@ u_usage() {
         '  u dc l|logs [service] [-f]' \
         '  u dc sh [service] | e|exec <service> <command...>' \
         '  u dc b|build [--no-cache]' \
-        '  u dc r|restart [service]'
+        '  u dc r|restart [service]' \
+        '  u dc k|kill [service] [--yes] | k9|kill9 [service] [--yes]'
       ;;
     svc)
       printf '%s\n' \
@@ -3513,9 +3515,41 @@ u_dk_pick() {
   return 1
 }
 
+u_dk_kill() {
+  local sig=$1 name=${2:-}
+  if [ -z "$name" ]; then
+    name=$(u_dk_pick "" "$(u_dk_names)") || u_die 1 "no containers"
+  else
+    name=$(u_dk_pick "$name" "$(u_dk_names)") || u_die 1 "container not found: $name"
+  fi
+  u_confirm_danger "send SIG$sig to container $name?" || return 1
+  command docker kill --signal "$sig" "$name" || u_die 1 "kill failed: $name"
+  printf 'sent SIG%s to %s\n' "$sig" "$name"
+}
+
+u_dc_kill() {
+  local sig=$1 svc=${2:-}
+  u_compose_file || u_die 3 "no compose file in $PWD"
+  if [ -z "$svc" ]; then
+    svc=$(u_compose_pick "") || u_die 1 "no running service"
+  else
+    svc=$(u_compose_pick "$svc") || u_die 1 "service not found: $svc"
+  fi
+  u_confirm_danger "send SIG$sig to compose service $svc?" || return 1
+  u_compose kill --signal "$sig" "$svc" || u_die 1 "kill failed: $svc"
+  printf 'sent SIG%s to %s\n' "$sig" "$svc"
+}
+
 #heavy
 u_cmd_dk() {
-  u_scan_yes "$@"
+  local argv=() a
+  for a in "$@"; do
+    case "$a" in
+      --yes|-y) U_YES=1 ;;
+      *) argv+=("$a") ;;
+    esac
+  done
+  set -- "${argv[@]}"
   u_need_cmd docker
   local sub=${1:-}
   case "$sub" in
@@ -3572,6 +3606,19 @@ u_cmd_dk() {
       local name
       name=$(u_dk_pick "$1" "$(u_dk_names)") || u_die 1 "container not found: $1"
       command docker stop "$name"
+      ;;
+    kill|k)
+      shift
+      local sig=TERM
+      case "${1:-}" in
+        -9|9|KILL|kill|SIGKILL) sig=KILL; shift ;;
+        -15|15|TERM|term|SIGTERM) sig=TERM; shift ;;
+      esac
+      u_dk_kill "$sig" "${1:-}"
+      ;;
+    kill9|k9)
+      shift
+      u_dk_kill KILL "${1:-}"
       ;;
     rm|remove|d)
       shift
@@ -3637,6 +3684,14 @@ u_compose_pick() {
 
 #heavy
 u_cmd_dc() {
+  local argv=() a
+  for a in "$@"; do
+    case "$a" in
+      --yes|-y) U_YES=1 ;;
+      *) argv+=("$a") ;;
+    esac
+  done
+  set -- "${argv[@]}"
   u_need_cmd docker
   local sub=${1:-}
   case "$sub" in
@@ -3712,6 +3767,19 @@ u_cmd_dc() {
     stop|s)
       u_compose_file || u_die 3 "no compose file in $PWD"
       u_compose stop
+      ;;
+    kill|k)
+      shift
+      local sig=TERM
+      case "${1:-}" in
+        -9|9|KILL|kill|SIGKILL) sig=KILL; shift ;;
+        -15|15|TERM|term|SIGTERM) sig=TERM; shift ;;
+      esac
+      u_dc_kill "$sig" "${1:-}"
+      ;;
+    kill9|k9)
+      shift
+      u_dc_kill KILL "${1:-}"
       ;;
     images|i)
       u_compose_file || u_die 3 "no compose file in $PWD"

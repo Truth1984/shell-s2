@@ -105,6 +105,10 @@ u ex u 2                     # self-update from mirror 2 (u self-update --list)
 
 u dc up                      # docker compose up -d
 u dk logs api -f             # docker logs
+u dk kill api                # SIGTERM; pick if the name is omitted
+u dk kill9 api               # SIGKILL for an unresponsive container
+u dc kill web                # compose service, SIGTERM
+u dc kill9 web               # compose service, SIGKILL
 u svc restart nginx          # systemd, openrc, launchctl or sc
 ```
 
@@ -218,7 +222,9 @@ Each command has a safe default and a short subcommand:
 
 - `u trash` lists; `u trash u` restores (pick if several); `u trash d` deletes.
 - `u pkg i|u|up|r|s|c`; `u q a|r|c|e|p|d`.
-- `u dk p|i|l|e|r|s|d|c`; `u dc p|u|d|l|sh|e|b|r|s|i`.
+- `u dk p|i|l|e|r|s|k|k9|d|c`; `u dc p|u|d|l|sh|e|b|r|s|k|k9|i`.
+- `u dk kill`/`k9` and `u dc kill`/`k9` pick a target when several exist;
+  `kill` sends SIGTERM, `kill9` sends SIGKILL.
 - `u svc l|st|up|down|re|on|off`; `u port l|f|k`; `u proc c|m|k`.
 - `u date f|e|s|a|o`; `u os i|p|a`; `u zip l|u`; `u ip l|a`.
 - `u screen a|r` attaches; `u self-update l` lists mirrors.
