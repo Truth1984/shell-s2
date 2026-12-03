@@ -71,8 +71,8 @@ check_not_contains() {
 # --- syntax and identity ---------------------------------------------------
 check_rc "bash -n u" 0 bash -n "$U"
 check_rc "bash -n setup.sh" 0 bash -n "$ROOT/setup.sh"
-check_out "version" "2.5.0" "$U" version
-check_out "version json" '{"name":"u","version":"2.5.0"}' "$U" --json version
+check_out "version" "2.6.0" "$U" version
+check_out "version json" '{"name":"u","version":"2.6.0"}' "$U" --json version
 check_rc "help" 0 "$U" help
 check_contains "help legend" "daily command" "$U" help
 check_rc "help unknown" 2 "$U" help nope
@@ -152,7 +152,7 @@ esac
 
 # --- filesystem ------------------------------------------------------------
 check_rc "find content" 0 "$U" find "U_VERSION" "$U"
-check_contains "find content line" 'U_VERSION="2.5.0"' "$U" find "U_VERSION" "$U"
+check_contains "find content line" 'U_VERSION="2.6.0"' "$U" find "U_VERSION" "$U"
 check_rc "find no match" 1 "$U" find "no_such_string_xyz_123" "$U"
 check_rc "find name" 0 "$U" find --name "u" "$ROOT"
 check_rc "stat" 0 "$U" stat "$U"
@@ -236,11 +236,22 @@ cat >"$TMP/fakebin/docker" <<'EOF'
 case "$1" in
   ps) printf 'web\napi\n' ;;
   kill) printf 'DK %s %s\n' "$3" "$4" ;;
+  inspect)
+    if [ "${FAKE_RUNNING:-0}" = 1 ]; then printf 'true\n'; else printf 'false\n'; fi
+    ;;
+  rm) printf 'RM %s\n' "$3" ;;
   compose)
     case "$2" in
       version) exit 0 ;;
-      ps) printf 'web\napi\n' ;;
+      ps)
+        case "$3" in
+          --services) printf 'web\napi\n' ;;
+          -q) printf 'id-web\n' ;;
+          *) printf 'web\napi\n' ;;
+        esac
+        ;;
       kill) printf 'DC %s %s\n' "$4" "$5" ;;
+      rm) printf 'RM-SVC %s\n' "$5" ;;
       *) exit 0 ;;
     esac
     ;;
@@ -248,14 +259,22 @@ case "$1" in
 esac
 EOF
 chmod +x "$TMP/fakebin/docker"
+check_rc "dk help without docker" 0 "$U" dk help
+check_rc "dc help without docker" 0 "$U" dc help
+check_contains "dk help lists kill" "kill/kill9" "$U" dk help
+check_contains "top help lists kill" "kill/kill9" "$U" help
+check_contains "commands lists kill" "kill/kill9" "$U" commands
 check_contains "dk kill TERM" "DK TERM web" env PATH="$TMP/fakebin:$PATH" "$U" dk kill web --yes
 check_contains "dk kill9" "DK KILL api" env PATH="$TMP/fakebin:$PATH" "$U" dk kill9 api --yes
 check_contains "dk kill -9" "DK KILL web" env PATH="$TMP/fakebin:$PATH" "$U" dk kill -9 web --yes
+check_contains "dk kill9 zombie fallback" "RM api" env FAKE_RUNNING=1 PATH="$TMP/fakebin:$PATH" "$U" dk kill9 api --yes
 check_rc "dk kill no tty selection" 1 env PATH="$TMP/fakebin:$PATH" "$U" dk kill
 dcout=$(cd "$TMP/dccase" && PATH="$TMP/fakebin:$PATH" "$U" dc kill web --yes 2>/dev/null)
 case "$dcout" in *"DC TERM web"*) ok ;; *) bad "dc kill TERM ($dcout)" ;; esac
 dcout=$(cd "$TMP/dccase" && PATH="$TMP/fakebin:$PATH" "$U" dc kill9 api --yes 2>/dev/null)
 case "$dcout" in *"DC KILL api"*) ok ;; *) bad "dc kill9 ($dcout)" ;; esac
+dcout=$(cd "$TMP/dccase" && FAKE_RUNNING=1 PATH="$TMP/fakebin:$PATH" "$U" dc kill9 api --yes 2>/dev/null)
+case "$dcout" in *"RM-SVC api"*) ok ;; *) bad "dc kill9 zombie fallback ($dcout)" ;; esac
 
 # --- quick commands and log ------------------------------------------------
 check_rc "q add" 0 "$U" q add hello "echo hi \"\$1\""
@@ -405,7 +424,7 @@ if grep -qF '# >>> u env >>>' "$TMP/home2/.bash_env" &&
 else
   bad "setup shell blocks"
 fi
-check_out "installed copy version" "2.5.0" "$TMP/setup/bin/u" version
+check_out "installed copy version" "2.6.0" "$TMP/setup/bin/u" version
 
 ver=$("$U" version)
 sed "s/^U_VERSION=\"$ver\"/U_VERSION=\"9.9.9\"/" "$U" >"$TMP/fake-u"

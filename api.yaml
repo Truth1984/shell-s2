@@ -262,13 +262,13 @@ commands:
     group: dev
     heavy: true
     usage: "u dk [p|i|l|e|r|s|k|k9|d|c] [args...]"
-    summary: "thin docker helper"
+    summary: "docker helper: ps, images, logs, sh, kill/kill9, clean"
     exits: "0 ok; 1 failure; 2 usage; 3 missing dependency; 4 environment; 5 conflict"
   - name: dc
     group: dev
     heavy: true
     usage: "u dc [p|u|d|l|sh|e|b|r|s|k|k9|i] [args...]"
-    summary: "docker compose helper"
+    summary: "compose helper: up, down, ps, logs, sh, kill/kill9"
     exits: "0 ok; 1 failure; 2 usage; 3 missing dependency; 4 environment; 5 conflict"
   - name: svc
     group: dev

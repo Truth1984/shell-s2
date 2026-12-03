@@ -14,7 +14,7 @@
 # Exit codes: 0 ok, 1 failure or predicate false, 2 usage, 3 missing dependency,
 # 4 environment, 5 conflict or lock.
 
-U_VERSION="2.5.0"
+U_VERSION="2.6.0"
 U_NAME="u"
 U_REPO="Truth1984/shell-s2"
 U_BRANCH="main"
@@ -452,8 +452,8 @@ screen|proc|1|start, list, attach or kill screen sessions
 q|dev|1|manage and run quick shell commands
 clone|dev|1|clone a GitHub repository
 g|dev|1|small git helpers (log, status, checkout, reset)
-dk|dev|1|thin docker helper
-dc|dev|1|docker compose helper
+dk|dev|1|docker helper: ps, images, logs, sh, kill/kill9, clean
+dc|dev|1|compose helper: up, down, ps, logs, sh, kill/kill9
 svc|dev|1|list and control system services
 open|dev|1|open a path or URL with the desktop
 edit|dev|0|edit a file with $EDITOR
@@ -3515,20 +3515,45 @@ u_dk_pick() {
   return 1
 }
 
+u_dk_running_names() {
+  command docker ps --format '{{.Names}}' 2>/dev/null
+}
+
+u_dk_state() {
+  command docker inspect -f '{{.State.Running}}' "$1" 2>/dev/null
+}
+
 u_dk_kill() {
-  local sig=$1 name=${2:-}
+  local sig=$1 name=${2:-} force=0 state rc=0
+  [ "$sig" = KILL ] && force=1
   if [ -z "$name" ]; then
-    name=$(u_dk_pick "" "$(u_dk_names)") || u_die 1 "no containers"
+    name=$(u_dk_pick "" "$(u_dk_running_names)") || u_die 1 "no running containers"
   else
-    name=$(u_dk_pick "$name" "$(u_dk_names)") || u_die 1 "container not found: $name"
+    name=$(u_dk_pick "$name" "$(u_dk_running_names)") || u_die 1 "no running container matches: $name"
   fi
   u_confirm_danger "send SIG$sig to container $name?" || return 1
-  command docker kill --signal "$sig" "$name" || u_die 1 "kill failed: $name"
+  command docker kill --signal "$sig" "$name" || {
+    u_warn "docker kill returned an error for $name"
+    rc=1
+  }
+  state=$(u_dk_state "$name")
+  if [ "$state" = "true" ]; then
+    if [ "$force" = 1 ]; then
+      u_warn "container $name survived SIGKILL; force removing"
+      command docker rm -f "$name" || u_die 1 "force remove failed: $name"
+      printf 'removed %s\n' "$name"
+      return 0
+    fi
+    u_err "container $name is still running after SIG$sig"
+    return 1
+  fi
+  [ "$rc" = 0 ] || return 1
   printf 'sent SIG%s to %s\n' "$sig" "$name"
 }
 
 u_dc_kill() {
-  local sig=$1 svc=${2:-}
+  local sig=$1 svc=${2:-} force=0 ids id state still=0 rc=0
+  [ "$sig" = KILL ] && force=1
   u_compose_file || u_die 3 "no compose file in $PWD"
   if [ -z "$svc" ]; then
     svc=$(u_compose_pick "") || u_die 1 "no running service"
@@ -3536,7 +3561,26 @@ u_dc_kill() {
     svc=$(u_compose_pick "$svc") || u_die 1 "service not found: $svc"
   fi
   u_confirm_danger "send SIG$sig to compose service $svc?" || return 1
-  u_compose kill --signal "$sig" "$svc" || u_die 1 "kill failed: $svc"
+  u_compose kill --signal "$sig" "$svc" || {
+    u_warn "compose kill returned an error for $svc"
+    rc=1
+  }
+  ids=$(u_compose ps -q "$svc" 2>/dev/null)
+  for id in $ids; do
+    state=$(command docker inspect -f '{{.State.Running}}' "$id" 2>/dev/null)
+    [ "$state" = "true" ] && still=1
+  done
+  if [ "$still" = 1 ]; then
+    if [ "$force" = 1 ]; then
+      u_warn "service $svc survived SIGKILL; force removing"
+      u_compose rm -f -s "$svc" || u_die 1 "force remove failed: $svc"
+      printf 'removed %s\n' "$svc"
+      return 0
+    fi
+    u_err "service $svc is still running after SIG$sig"
+    return 1
+  fi
+  [ "$rc" = 0 ] || return 1
   printf 'sent SIG%s to %s\n' "$sig" "$svc"
 }
 
@@ -3550,8 +3594,14 @@ u_cmd_dk() {
     esac
   done
   set -- "${argv[@]}"
-  u_need_cmd docker
   local sub=${1:-}
+  case "$sub" in
+    help|-h|--help)
+      u_usage dk
+      return 0
+      ;;
+  esac
+  u_need_cmd docker
   case "$sub" in
     ""|ps|p)
       command docker ps -a
@@ -3692,8 +3742,14 @@ u_cmd_dc() {
     esac
   done
   set -- "${argv[@]}"
-  u_need_cmd docker
   local sub=${1:-}
+  case "$sub" in
+    help|-h|--help)
+      u_usage dc
+      return 0
+      ;;
+  esac
+  u_need_cmd docker
   case "$sub" in
     ""|ps|status|p)
       u_compose_file || u_die 3 "no compose file in $PWD"
