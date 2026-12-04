@@ -72,6 +72,12 @@ commands:
     usage: "u os [i|p|a|is <trait>]"
     summary: "show the platform, package manager, or test an OS trait"
     exits: "0 ok; 1 failure; 2 usage"
+  - name: syscheck
+    group: core
+    heavy: true
+    usage: "u syscheck [--interval N] [--top N] [--report FILE]"
+    summary: "deep system check: CPU, memory, disk, net and Docker container attribution"
+    exits: "0 ok; 1 alerts detected; 2 usage"
   - name: has
     group: core
     heavy: false

@@ -80,6 +80,7 @@ directory.
 u help                       # grouped command list
 u help find                  # usage and examples for one command
 u commands                   # TSV: name, group, daily, summary
+u syscheck                   # deep report; Docker names from cgroups on Linux
 
 u os                         # mac arm64
 u ip                         # public IPv4
@@ -119,7 +120,7 @@ machine view is `u commands` (TSV) and `u --json commands`.
 
 | Group | Commands |
 | --- | --- |
-| core | `*help`, `version`, `commands`, `*setup`, `self-update`, `*doctor`, `*os`, `has`, `env`, `*np`, `*pkg`, `ex` |
+| core | `*help`, `version`, `commands`, `*setup`, `self-update`, `*doctor`, `*syscheck`, `*os`, `has`, `env`, `*np`, `*pkg`, `ex` |
 | fs | `*trash`, `*cpf`, `cpo`, `stat`, `*find`, `recent`, `zip` |
 | text | `str`, `*date`, `b64`, `calc`, `*pw`, `uuid`, `clip` |
 | net | `*ip`, `*get`, `post`, `*dl`, `dns` |
@@ -216,6 +217,22 @@ Rules an agent can rely on:
 
 Legacy shell-simple trash entries are still listed and restored.
 
+## syscheck
+
+`u syscheck` samples CPU, memory, swap, load, zombies, disk, network and the
+top processes over the interval, then writes a report. On Linux it maps each
+process to a Docker container name through `/proc/<pid>/cgroup` and
+`docker inspect`; a process without a known name gets its 12-character
+container id, and a Docker/containerd parent is shown as `docker:<comm>`.
+macOS covers CPU, memory, load, network, disk space and processes; Docker
+Desktop containers live in a VM and are not attributed.
+
+```sh
+u syscheck --interval 1 --top 10 --report /tmp/syscheck.txt
+```
+
+Thresholds are `SYSCHECK_*` environment variables; see `u help syscheck`.
+
 ## Short forms
 
 Each command has a safe default and a short subcommand:
@@ -250,7 +267,6 @@ mapping is unambiguous.
 | `u quick -a name cmd` | `u q add name cmd` |
 | `u install name` | `u pkg install name` |
 | `u upgrade` | `u pkg update` |
-| `u syscheck` | `u doctor` |
 | `u search text` | `u find text` |
 | `u setupEX` | `u setup` then `u pkg` |
 
