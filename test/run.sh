@@ -71,8 +71,8 @@ check_not_contains() {
 # --- syntax and identity ---------------------------------------------------
 check_rc "bash -n u" 0 bash -n "$U"
 check_rc "bash -n setup.sh" 0 bash -n "$ROOT/setup.sh"
-check_out "version" "2.7.0" "$U" version
-check_out "version json" '{"name":"u","version":"2.7.0"}' "$U" --json version
+check_out "version" "2.7.1" "$U" version
+check_out "version json" '{"name":"u","version":"2.7.1"}' "$U" --json version
 check_rc "help" 0 "$U" help
 check_contains "help legend" "daily command" "$U" help
 check_rc "help unknown" 2 "$U" help nope
@@ -152,7 +152,7 @@ esac
 
 # --- filesystem ------------------------------------------------------------
 check_rc "find content" 0 "$U" find "U_VERSION" "$U"
-check_contains "find content line" 'U_VERSION="2.7.0"' "$U" find "U_VERSION" "$U"
+check_contains "find content line" 'U_VERSION="2.7.1"' "$U" find "U_VERSION" "$U"
 check_rc "find no match" 1 "$U" find "no_such_string_xyz_123" "$U"
 check_rc "find name" 0 "$U" find --name "u" "$ROOT"
 check_rc "stat" 0 "$U" stat "$U"
@@ -230,6 +230,7 @@ check_rc "cpo bad index" 1 "$U" cpo t 9 "$TMP/cpo/dest"
 
 # --- syscheck ----------------------------------------------------------------
 check_rc "syscheck help" 0 "$U" syscheck --help
+check_contains "syscheck help tmp" "/tmp/syscheck-report" "$U" syscheck --help
 SCROOT="$TMP/syscheck"
 mkdir -p "$SCROOT/proc/123" "$SCROOT/proc/net" "$SCROOT/bin"
 CID=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
@@ -256,6 +257,14 @@ check_rc "syscheck linux fake" 0 env TMPDIR="$SCROOT" SYSCHECK_OS=Linux SYSCHECK
 check_contains "syscheck docker name" "web" cat "$SCROOT/report.txt"
 check_contains "syscheck disk" "sda" cat "$SCROOT/report.txt"
 check_contains "syscheck net" "eth0" cat "$SCROOT/report.txt"
+scout=$(env TMPDIR="$SCROOT" SYSCHECK_OS=Linux SYSCHECK_PROC="$SCROOT/proc" SYSCHECK_DOCKER_CMD="$SCROOT/bin/docker" SYSCHECK_REPORT="$SCROOT/ok.txt" SYSCHECK_CPU_TOTAL_MAX=100 SYSCHECK_MEM_TOTAL_MAX=100 SYSCHECK_SWAP_MAX=100 SYSCHECK_LOAD_PER_CORE_MAX=999 SYSCHECK_ZOMBIE_MAX=999 SYSCHECK_DISK_UTIL_MAX=100 SYSCHECK_DISK_DEV_READ_MB_MAX=9999 SYSCHECK_DISK_DEV_WRITE_MB_MAX=9999 SYSCHECK_DISK_PROC_READ_MB_MAX=9999 SYSCHECK_DISK_PROC_WRITE_MB_MAX=9999 SYSCHECK_DISK_SPACE_MAX=100 SYSCHECK_NET_MB_MAX=9999 SYSCHECK_GPU_UTIL_MAX=100 SYSCHECK_GPU_MEM_MAX=100 "$U" syscheck --interval 1 --top 5 2>/dev/null)
+case "$scout" in *"syscheck: OK - no issues detected"*) ok ;; *) bad "syscheck OK output ($scout)" ;; esac
+case "$scout" in *"CPU 0.0%"*) ok ;; *) bad "syscheck summary missing ($scout)" ;; esac
+scout=$(env TMPDIR="$SCROOT" SYSCHECK_OS=Linux SYSCHECK_PROC="$SCROOT/proc" SYSCHECK_DOCKER_CMD="$SCROOT/bin/docker" SYSCHECK_REPORT="$SCROOT/alert.txt" SYSCHECK_CPU_TOTAL_MAX=100 SYSCHECK_MEM_TOTAL_MAX=100 SYSCHECK_SWAP_MAX=100 SYSCHECK_LOAD_PER_CORE_MAX=999 SYSCHECK_ZOMBIE_MAX=999 SYSCHECK_DISK_UTIL_MAX=100 SYSCHECK_DISK_DEV_READ_MB_MAX=9999 SYSCHECK_DISK_DEV_WRITE_MB_MAX=9999 SYSCHECK_DISK_PROC_READ_MB_MAX=-1 SYSCHECK_DISK_PROC_WRITE_MB_MAX=9999 SYSCHECK_DISK_SPACE_MAX=100 SYSCHECK_NET_MB_MAX=9999 SYSCHECK_GPU_UTIL_MAX=100 SYSCHECK_GPU_MEM_MAX=100 "$U" syscheck --interval 1 --top 5 2>/dev/null)
+scrc=$?
+[ "$scrc" = 1 ] && ok || bad "syscheck alert exit ($scrc)"
+case "$scout" in *"disk_read_high: pid 123 (web)"*) ok ;; *) bad "syscheck IO target ($scout)" ;; esac
+case "$scout" in *"process/container I/O"*) ok ;; *) bad "syscheck IO hint ($scout)" ;; esac
 
 if [ "$(uname -s 2>/dev/null)" = Darwin ]; then
   mkdir -p "$SCROOT/macbin"
@@ -277,6 +286,9 @@ EOF
   check_rc "syscheck mac fake" 0 env TMPDIR="$SCROOT" SYSCHECK_OS=Darwin SYSCHECK_REPORT="$SCROOT/macreport.txt" PATH="$SCROOT/macbin:$PATH" SYSCHECK_CPU_TOTAL_MAX=100 SYSCHECK_MEM_TOTAL_MAX=100 SYSCHECK_LOAD_PER_CORE_MAX=999 SYSCHECK_DISK_SPACE_MAX=100 SYSCHECK_NET_MB_MAX=9999 SYSCHECK_CPU_PROC_MAX=100 SYSCHECK_MEM_PROC_MAX=100 "$U" syscheck --interval 1 --top 5
   check_contains "syscheck mac process" "stress" cat "$SCROOT/macreport.txt"
   check_contains "syscheck mac cpu" "CPU: used=15.0%" cat "$SCROOT/macreport.txt"
+  scout=$(env TMPDIR="$SCROOT" SYSCHECK_OS=Darwin SYSCHECK_REPORT="$SCROOT/macok.txt" PATH="$SCROOT/macbin:$PATH" SYSCHECK_CPU_TOTAL_MAX=100 SYSCHECK_MEM_TOTAL_MAX=100 SYSCHECK_LOAD_PER_CORE_MAX=999 SYSCHECK_DISK_SPACE_MAX=100 SYSCHECK_NET_MB_MAX=9999 SYSCHECK_CPU_PROC_MAX=100 SYSCHECK_MEM_PROC_MAX=100 "$U" syscheck --interval 1 --top 5 2>/dev/null)
+  case "$scout" in *"syscheck: OK - no issues detected"*) ok ;; *) bad "syscheck mac OK ($scout)" ;; esac
+  case "$scout" in *"CPU 15.0%"*) ok ;; *) bad "syscheck mac summary ($scout)" ;; esac
 fi
 
 # --- docker kill / compose kill --------------------------------------------
@@ -475,7 +487,7 @@ if grep -qF '# >>> u env >>>' "$TMP/home2/.bash_env" &&
 else
   bad "setup shell blocks"
 fi
-check_out "installed copy version" "2.7.0" "$TMP/setup/bin/u" version
+check_out "installed copy version" "2.7.1" "$TMP/setup/bin/u" version
 
 ver=$("$U" version)
 sed "s/^U_VERSION=\"$ver\"/U_VERSION=\"9.9.9\"/" "$U" >"$TMP/fake-u"

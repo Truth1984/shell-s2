@@ -220,12 +220,17 @@ Legacy shell-simple trash entries are still listed and restored.
 ## syscheck
 
 `u syscheck` samples CPU, memory, swap, load, zombies, disk, network and the
-top processes over the interval, then writes a report. On Linux it maps each
+top processes over the interval, then writes a report to
+`/tmp/syscheck-report-<timestamp>.txt` by default. On Linux it maps each
 process to a Docker container name through `/proc/<pid>/cgroup` and
 `docker inspect`; a process without a known name gets its 12-character
 container id, and a Docker/containerd parent is shown as `docker:<comm>`.
 macOS covers CPU, memory, load, network, disk space and processes; Docker
 Desktop containers live in a VM and are not attributed.
+
+The console prints only the issues, with the target PID/device and a short
+remediation hint. A clean run prints `syscheck: OK` plus the CPU/memory/load
+summary. The report keeps the full tables and threshold list.
 
 ```sh
 u syscheck --interval 1 --top 10 --report /tmp/syscheck.txt

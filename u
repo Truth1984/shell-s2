@@ -14,7 +14,7 @@
 # Exit codes: 0 ok, 1 failure or predicate false, 2 usage, 3 missing dependency,
 # 4 environment, 5 conflict or lock.
 
-U_VERSION="2.7.0"
+U_VERSION="2.7.1"
 U_NAME="u"
 U_REPO="Truth1984/shell-s2"
 U_BRANCH="main"
@@ -553,6 +553,7 @@ u_usage() {
     syscheck)
       printf '%s\n' \
         '  u syscheck [--interval N] [--top N] [--report FILE]' \
+        '  default report: /tmp/syscheck-report-<timestamp>.txt' \
         '  env: SYSCHECK_* thresholds (CPU_TOTAL_MAX, MEM_TOTAL_MAX, DISK_SPACE_MAX, ...)' \
         '  Linux: CPU/mem/swap/load/zombies/disk/net/processes + Docker names from cgroups' \
         '  macOS: CPU/mem/load/disk/net/processes; Docker Desktop VM is not attributed'
@@ -1174,6 +1175,34 @@ sc_alert() {
     >>"$SC_TMP/alerts.tsv"
 }
 
+sc_hint() {
+  local issue=$1 pid=$2
+  case "$issue" in
+    cpu_high)
+      if [ "$pid" = "-" ]; then printf 'total CPU is high; check u proc and heavy containers'
+      else printf 'process/container CPU is high; inspect with u proc or u dk'; fi
+      ;;
+    mem_high)
+      if [ "$pid" = "-" ]; then printf 'memory pressure is high; check top consumers'
+      else printf 'process/container memory is high; inspect it'; fi
+      ;;
+    swap_high) printf 'swap is in use; memory pressure or a leak' ;;
+    load_high) printf 'run queue is long; look for runnable or blocked processes' ;;
+    iowait_high) printf 'CPU is waiting on I/O; check disks and process I/O' ;;
+    zombie_high) printf 'zombies need their parent to reap them; inspect parents' ;;
+    disk_util_high) printf 'block device is saturated; check process I/O' ;;
+    disk_read_high|disk_write_high)
+      if [ "$pid" = "-" ]; then printf 'block device I/O is high; check the workload'
+      else printf 'process/container I/O is high; inspect its command and container'; fi
+      ;;
+    disk_space_high) printf 'filesystem is filling up; free space or move data' ;;
+    net_rx_high|net_tx_high) printf 'network traffic is high; inspect the interface and container' ;;
+    gpu_util_high) printf 'GPU utilization is high; check nvidia-smi' ;;
+    gpu_mem_high) printf 'GPU memory is high; check nvidia-smi' ;;
+    *) printf 'inspect the target process or device' ;;
+  esac
+}
+
 sc_gt() {
   awk -v a="${1:-0}" -v b="${2:-0}" 'BEGIN { exit !(a + 0 > b + 0) }'
 }
@@ -1483,10 +1512,10 @@ sc_linux_gpu() {
     mem_pct=$(awk -v u="$used" -v t="$total" 'BEGIN { if (t > 0) printf "%.1f", u / t * 100; else printf "0.0" }')
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$idx" "$util" "$used" "$total" "$mem_pct" "$temp" >>"$SC_TMP/gpu.tsv"
     if sc_gt "$util" "$util_max"; then
-      sc_alert "-" "gpu_util_high" "${util}%" "gpu$idx" "nvidia-smi"
+      sc_alert "-" "gpu_util_high" "${util}% > ${util_max}%" "gpu$idx" "nvidia-smi"
     fi
     if sc_gt "$mem_pct" "$mem_max"; then
-      sc_alert "-" "gpu_mem_high" "${mem_pct}%" "gpu$idx" "nvidia-smi"
+      sc_alert "-" "gpu_mem_high" "${mem_pct}% > ${mem_max}%" "gpu$idx" "nvidia-smi"
     fi
   done <"$SC_TMP/gpu_raw.tsv"
 }
@@ -1561,21 +1590,21 @@ sc_linux_main() {
   zombies=$(ps -eo state= 2>/dev/null | grep -c '^Z' || true)
   zombies=${zombies:-0}
 
-  if sc_gt "$cpu_used" "$cpu_total_max"; then sc_alert "-" "cpu_high" "${cpu_used}%" "system" "total cpu"; fi
-  if sc_gt "$mem_used_pct" "$mem_total_max"; then sc_alert "-" "mem_high" "${mem_used_pct}%" "system" "total memory"; fi
-  if sc_gt "$swap_used_pct" "$swap_max"; then sc_alert "-" "swap_high" "${swap_used_pct}%" "system" "swap"; fi
-  if sc_gt "$load_per_core" "$load_max"; then sc_alert "-" "load_high" "${load1} (${load_per_core}/core)" "system" "load average"; fi
-  if sc_gt "$cpu_iowait" 20; then sc_alert "-" "iowait_high" "${cpu_iowait}%" "system" "cpu iowait"; fi
-  if sc_gt "$zombies" "$zombie_max"; then sc_alert "-" "zombie_high" "$zombies" "system" "zombie processes"; fi
+  if sc_gt "$cpu_used" "$cpu_total_max"; then sc_alert "-" "cpu_high" "${cpu_used}% > ${cpu_total_max}%" "system" "total cpu"; fi
+  if sc_gt "$mem_used_pct" "$mem_total_max"; then sc_alert "-" "mem_high" "${mem_used_pct}% > ${mem_total_max}%" "system" "total memory"; fi
+  if sc_gt "$swap_used_pct" "$swap_max"; then sc_alert "-" "swap_high" "${swap_used_pct}% > ${swap_max}%" "system" "swap"; fi
+  if sc_gt "$load_per_core" "$load_max"; then sc_alert "-" "load_high" "${load1} (${load_per_core}/core) > ${load_max}/core" "system" "load average"; fi
+  if sc_gt "$cpu_iowait" 20; then sc_alert "-" "iowait_high" "${cpu_iowait}% > 20%" "system" "cpu iowait"; fi
+  if sc_gt "$zombies" "$zombie_max"; then sc_alert "-" "zombie_high" "$zombies > ${zombie_max}" "system" "zombie processes"; fi
 
   sc_linux_calc_procs "$SC_TMP/proc0.tsv" "$SC_TMP/proc1.tsv" "$hz" "$interval" "$page_size" "$mem_total_kb" \
     >"$SC_TMP/procs.tsv"
 
   awk -F'\t' -v cm="$cpu_proc_max" -v mm="$mem_proc_max" -v rm="$disk_proc_read_max" -v wm="$disk_proc_write_max" '
-    $3 + 0 > cm + 0 { printf "%s\tcpu_high\t%.1f%%\t%s\t%s\n", $1, $3, $8, $9 }
-    $4 + 0 > mm + 0 { printf "%s\tmem_high\t%.1f%%/%.0fMB\t%s\t%s\n", $1, $4, $5, $8, $9 }
-    $6 + 0 > rm + 0 { printf "%s\tdisk_read_high\t%.1fMB/s\t%s\t%s\n", $1, $6, $8, $9 }
-    $7 + 0 > wm + 0 { printf "%s\tdisk_write_high\t%.1fMB/s\t%s\t%s\n", $1, $7, $8, $9 }
+    $3 + 0 > cm + 0 { printf "%s\tcpu_high\t%.1f%% > %s%%\t%s\t%s\n", $1, $3, cm, $8, $9 }
+    $4 + 0 > mm + 0 { printf "%s\tmem_high\t%.1f%%/%.0fMB > %s%%\t%s\t%s\n", $1, $4, $5, mm, $8, $9 }
+    $6 + 0 > rm + 0 { printf "%s\tdisk_read_high\t%.1fMB/s > %sMB/s\t%s\t%s\n", $1, $6, rm, $8, $9 }
+    $7 + 0 > wm + 0 { printf "%s\tdisk_write_high\t%.1fMB/s > %sMB/s\t%s\t%s\n", $1, $7, wm, $8, $9 }
   ' "$SC_TMP/procs.tsv" >"$SC_TMP/proc_alerts.tsv"
 
   local pid issue stat comm cmd name
@@ -1587,29 +1616,32 @@ sc_linux_main() {
   sc_linux_calc_disk "$SC_TMP/disk0" "$SC_TMP/disk1" "$interval" >"$SC_TMP/disks.tsv"
   local dev rmb wmb util
   while IFS=$'\t' read -r dev rmb wmb util; do
-    if sc_gt "$util" "$disk_util_max"; then sc_alert "-" "disk_util_high" "${util}%" "$dev" "block device"; fi
-    if sc_gt "$rmb" "$disk_dev_read_max"; then sc_alert "-" "disk_read_high" "${rmb}MB/s" "$dev" "block device"; fi
-    if sc_gt "$wmb" "$disk_dev_write_max"; then sc_alert "-" "disk_write_high" "${wmb}MB/s" "$dev" "block device"; fi
+    if sc_gt "$util" "$disk_util_max"; then sc_alert "-" "disk_util_high" "${util}% > ${disk_util_max}%" "$dev" "block device"; fi
+    if sc_gt "$rmb" "$disk_dev_read_max"; then sc_alert "-" "disk_read_high" "${rmb}MB/s > ${disk_dev_read_max}MB/s" "$dev" "block device"; fi
+    if sc_gt "$wmb" "$disk_dev_write_max"; then sc_alert "-" "disk_write_high" "${wmb}MB/s > ${disk_dev_write_max}MB/s" "$dev" "block device"; fi
   done <"$SC_TMP/disks.tsv"
 
   sc_linux_calc_net "$SC_TMP/net0" "$SC_TMP/net1" "$interval" "$net_exclude" >"$SC_TMP/nets.tsv"
   local iface rx tx
   while IFS=$'\t' read -r iface rx tx; do
-    if sc_gt "$rx" "$net_max"; then sc_alert "-" "net_rx_high" "${rx}MB/s" "$iface" "network interface"; fi
-    if sc_gt "$tx" "$net_max"; then sc_alert "-" "net_tx_high" "${tx}MB/s" "$iface" "network interface"; fi
+    if sc_gt "$rx" "$net_max"; then sc_alert "-" "net_rx_high" "${rx}MB/s > ${net_max}MB/s" "$iface" "network interface"; fi
+    if sc_gt "$tx" "$net_max"; then sc_alert "-" "net_tx_high" "${tx}MB/s > ${net_max}MB/s" "$iface" "network interface"; fi
   done <"$SC_TMP/nets.tsv"
 
   sc_linux_gpu "$gpu_util_max" "$gpu_mem_max"
   sc_linux_diskspace "$disk_space_max" >"$SC_TMP/diskspace.tsv"
   local mount use avail
   while IFS=$'\t' read -r mount use avail; do
-    sc_alert "-" "disk_space_high" "${use}% free=${avail}KB" "$mount" "filesystem"
+    sc_alert "-" "disk_space_high" "${use}% > ${disk_space_max}% free=${avail}KB" "$mount" "filesystem"
   done <"$SC_TMP/diskspace.tsv"
 
   sc_linux_top 3 "$top_n" >"$SC_TMP/top_cpu.tsv"
   sc_linux_top 4 "$top_n" >"$SC_TMP/top_mem.tsv"
   sc_linux_top 6 "$top_n" >"$SC_TMP/top_read.tsv"
   sc_linux_top 7 "$top_n" >"$SC_TMP/top_write.tsv"
+
+  printf 'CPU %s%%, memory %s%%, swap %s%%, load %s, zombies %s\n' \
+    "$cpu_used" "$mem_used_pct" "$swap_used_pct" "$load1" "$zombies" >"$SC_TMP/summary.txt"
 
   {
     echo "# syscheck report"
@@ -1772,9 +1804,9 @@ sc_darwin_main() {
   [ -n "$load1" ] || load1=0
   load_per_core=$(awk -v l="$load1" -v c="$cores" 'BEGIN { if (c > 0) printf "%.2f", l / c; else printf "%.2f", l }')
 
-  if sc_gt "$cpu_used" "$cpu_total_max"; then sc_alert "-" "cpu_high" "${cpu_used}%" "system" "total cpu"; fi
-  if sc_gt "$mem_used_pct" "$mem_total_max"; then sc_alert "-" "mem_high" "${mem_used_pct}%" "system" "total memory"; fi
-  if sc_gt "$load_per_core" "$load_max"; then sc_alert "-" "load_high" "${load1} (${load_per_core}/core)" "system" "load average"; fi
+  if sc_gt "$cpu_used" "$cpu_total_max"; then sc_alert "-" "cpu_high" "${cpu_used}% > ${cpu_total_max}%" "system" "total cpu"; fi
+  if sc_gt "$mem_used_pct" "$mem_total_max"; then sc_alert "-" "mem_high" "${mem_used_pct}% > ${mem_total_max}%" "system" "total memory"; fi
+  if sc_gt "$load_per_core" "$load_max"; then sc_alert "-" "load_high" "${load1} (${load_per_core}/core) > ${load_max}/core" "system" "load average"; fi
 
   ps -arcwwwxo pid,pcpu,pmem,command 2>/dev/null |
     awk 'NR > 1 {
@@ -1796,8 +1828,8 @@ sc_darwin_main() {
   fi
 
   awk -F'\t' -v cm="$cpu_proc_max" -v mm="$mem_proc_max" '
-    $2 + 0 > cm + 0 { name = $4; sub(/ .*/, "", name); printf "%s\tcpu_high\t%.1f%%\t%s\t%s\n", $1, $2, name, $4 }
-    $3 + 0 > mm + 0 { name = $4; sub(/ .*/, "", name); printf "%s\tmem_high\t%.1f%%\t%s\t%s\n", $1, $3, name, $4 }
+    $2 + 0 > cm + 0 { name = $4; sub(/ .*/, "", name); printf "%s\tcpu_high\t%.1f%% > %s%%\t%s\t%s\n", $1, $2, cm, name, $4 }
+    $3 + 0 > mm + 0 { name = $4; sub(/ .*/, "", name); printf "%s\tmem_high\t%.1f%% > %s%%\t%s\t%s\n", $1, $3, mm, name, $4 }
   ' "$SC_TMP/procs.tsv" >>"$SC_TMP/alerts.tsv"
 
   local tab=$'\t'
@@ -1807,15 +1839,18 @@ sc_darwin_main() {
   sc_darwin_calc_net "$SC_TMP/net0" "$SC_TMP/net1" "$interval" "$net_exclude" >"$SC_TMP/nets.tsv"
   local iface rx tx
   while IFS=$'\t' read -r iface rx tx; do
-    if sc_gt "$rx" "$net_max"; then sc_alert "-" "net_rx_high" "${rx}MB/s" "$iface" "network interface"; fi
-    if sc_gt "$tx" "$net_max"; then sc_alert "-" "net_tx_high" "${tx}MB/s" "$iface" "network interface"; fi
+    if sc_gt "$rx" "$net_max"; then sc_alert "-" "net_rx_high" "${rx}MB/s > ${net_max}MB/s" "$iface" "network interface"; fi
+    if sc_gt "$tx" "$net_max"; then sc_alert "-" "net_tx_high" "${tx}MB/s > ${net_max}MB/s" "$iface" "network interface"; fi
   done <"$SC_TMP/nets.tsv"
 
   sc_darwin_diskspace "$disk_space_max" >"$SC_TMP/diskspace.tsv"
   local mount use avail
   while IFS=$'\t' read -r mount use avail; do
-    sc_alert "-" "disk_space_high" "${use}% free=${avail}KB" "$mount" "filesystem"
+    sc_alert "-" "disk_space_high" "${use}% > ${disk_space_max}% free=${avail}KB" "$mount" "filesystem"
   done <"$SC_TMP/diskspace.tsv"
+
+  printf 'CPU %s%%, memory %s%%, load %s\n' \
+    "$cpu_used" "$mem_used_pct" "$load1" >"$SC_TMP/summary.txt"
 
   {
     echo "# syscheck report"
@@ -1888,7 +1923,13 @@ u_cmd_syscheck() {
   [ "$interval" -ge 1 ] || interval=2
   case "$top_n" in ''|*[!0-9]*) top_n=15 ;; esac
   [ "$top_n" -ge 1 ] || top_n=15
-  [ -n "$report" ] || report="${HOME:-/tmp}/syscheck-report-$(date +%Y%m%d-%H%M%S).txt"
+  if [ -z "$report" ]; then
+    report="/tmp/syscheck-report-$(date +%Y%m%d-%H%M%S).txt"
+    if [ ! -d /tmp ] || [ ! -w /tmp ]; then
+      report="${TMPDIR:-.}/syscheck-report-$(date +%Y%m%d-%H%M%S).txt"
+    fi
+  fi
+  report=$(u_expand "$report")
 
   SC_OS=${SYSCHECK_OS:-$(uname -s)}
   SC_INTERVAL=$interval
@@ -1918,13 +1959,26 @@ u_cmd_syscheck() {
 
   if [ -s "$SC_ALERTS" ]; then
     rc=1
-    printf 'syscheck: issues detected:\n'
-    { printf 'PID\tISSUE\tSTAT\tNAME\tCMD\n'; cat "$SC_ALERTS"; } | sc_table
+    local count=0 pid issue stat name cmd hint
+    count=$(wc -l <"$SC_ALERTS" | tr -d ' ')
+    printf 'syscheck: %s issue(s) detected:\n' "$count"
+    while IFS=$'\t' read -r pid issue stat name cmd; do
+      hint=$(sc_hint "$issue" "$pid")
+      if [ "$pid" = "-" ]; then
+        printf '  - %s (%s): %s; %s\n' "$issue" "${name:--}" "$stat" "$hint"
+      else
+        printf '  - %s: pid %s (%s) %s; %s\n' "$issue" "$pid" "${name:--}" "$stat" "$hint"
+        [ -n "$cmd" ] && [ "$cmd" != "-" ] && printf '    cmd: %s\n' "${cmd:0:120}"
+      fi
+    done <"$SC_ALERTS"
   else
     rc=0
-    printf 'syscheck: OK\n'
+    printf 'syscheck: OK - no issues detected\n'
   fi
 
+  if [ -s "$SC_TMP/summary.txt" ]; then
+    printf '  %s\n' "$(cat "$SC_TMP/summary.txt")"
+  fi
   printf 'syscheck: report: %s\n' "$SC_REPORT"
   rm -rf "$SC_TMP"
   return "$rc"
