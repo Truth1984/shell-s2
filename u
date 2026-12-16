@@ -14,7 +14,7 @@
 # Exit codes: 0 ok, 1 failure or predicate false, 2 usage, 3 missing dependency,
 # 4 environment, 5 conflict or lock.
 
-U_VERSION="2.7.1"
+U_VERSION="2.7.2"
 U_NAME="u"
 U_REPO="Truth1984/shell-s2"
 U_BRANCH="main"
@@ -3451,17 +3451,31 @@ u_clipboard_files() {
   case "$U_OS" in
     mac)
       if u_has_cmd osascript; then
-        if osascript - "$@" >/dev/null 2>&1 <<'EOS'
+        if [ "$#" -eq 1 ]; then
+          if osascript - "$1" >/dev/null 2>&1 <<'EOS'
 on run argv
-  set theFiles to {}
-  repeat with p in argv
-    set end of theFiles to POSIX file (p as text)
-  end repeat
-  set the clipboard to theFiles
+  set the clipboard to (POSIX file (item 1 of argv as text))
 end run
 EOS
-        then
-          return 0
+          then
+            return 0
+          fi
+        else
+          if osascript -l JavaScript - "$@" >/dev/null 2>&1 <<'EOS'
+ObjC.import('AppKit');
+function run(argv) {
+  var pb = $.NSPasteboard.generalPasteboard;
+  pb.clearContents;
+  var arr = $.NSMutableArray.alloc.init;
+  for (var i = 0; i < argv.length; i++) arr.addObject($(argv[i]));
+  var ok = pb.setPropertyListForType(arr, $.NSFilenamesPboardType);
+  var n = pb.pasteboardItems.count;
+  return ok && n > 0;
+}
+EOS
+          then
+            return 0
+          fi
         fi
       fi
       ;;
