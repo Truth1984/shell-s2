@@ -14,7 +14,7 @@
 # Exit codes: 0 ok, 1 failure or predicate false, 2 usage, 3 missing dependency,
 # 4 environment, 5 conflict or lock.
 
-U_VERSION="2.7.3"
+U_VERSION="2.7.4"
 U_NAME="u"
 U_REPO="Truth1984/shell-s2"
 U_BRANCH="main"
@@ -716,8 +716,9 @@ u_usage() {
     q)
       printf '%s\n' \
         '  u q                       list quick commands' \
-        '  u q|quick list            list quick commands (long form)' \
+        '  u q|quick list [name...]  list all, or selected names; missing exits 1' \
         '  u q <name> [args...]      run one' \
+        '  u q p|path [name]         print path only if the quick command exists' \
         '  u q r|run [name]          run, or pick one' \
         '  u q a|add <name> [command...]' \
         '  u q c|cat|e|edit|p|path [name]' \
@@ -4106,6 +4107,14 @@ u_quick_file() {
   printf '%s/%s\n' "$U_QUICK" "$1"
 }
 
+u_quick_lookup() {
+  local name=${1:-} file
+  u_valid_name "$name" || return 1
+  file=$(u_quick_file "$name")
+  [ -f "$file" ] || return 1
+  printf '%s\n' "$file"
+}
+
 u_quick_list() {
   local f name first
   for f in "$U_QUICK"/*; do
@@ -4130,14 +4139,25 @@ u_quick_pick() {
 
 #heavy
 u_cmd_q() {
-  local a name file pick
+  local a name file pick qrc qn qfile qfirst
   for a in "$@"; do
     case "$a" in -h|--help) u_usage q; return 0 ;; esac
   done
   u_ensure_dirs
   case "${1:-}" in
     ""|ls|list|l)
-      u_quick_list
+      shift || true
+      if [ "$#" -eq 0 ]; then
+        u_quick_list
+        return 0
+      fi
+      qrc=0
+      for qn in "$@"; do
+        qfile=$(u_quick_lookup "$qn") || { u_err "no quick command: $qn"; qrc=1; continue; }
+        qfirst=$(grep -m1 -v -e '^#' -e '^$' "$qfile" 2>/dev/null)
+        printf '%s\t%s\n' "$qn" "$qfirst"
+      done
+      return "$qrc"
       ;;
     add|a)
       shift
@@ -4171,38 +4191,35 @@ u_cmd_q() {
       else
         shift || true
       fi
-      file=$(u_quick_file "$name")
-      [ -f "$file" ] || u_die 1 "no quick command: $name"
+      file=$(u_quick_lookup "$name") || u_die 1 "no quick command: $name"
       bash "$file" "$@"
       ;;
     cat|show|c)
       shift
       name=${1:-}
       if [ -z "$name" ]; then name=$(u_quick_pick) || u_die 2 "no quick command"; fi
-      file=$(u_quick_file "$name")
-      [ -f "$file" ] || u_die 1 "no quick command: $name"
+      file=$(u_quick_lookup "$name") || u_die 1 "no quick command: $name"
       cat "$file"
       ;;
     edit|e)
       shift
       name=${1:-}
       if [ -z "$name" ]; then name=$(u_quick_pick) || u_die 2 "no quick command"; fi
-      file=$(u_quick_file "$name")
-      [ -f "$file" ] || u_die 1 "no quick command: $name"
+      file=$(u_quick_lookup "$name") || u_die 1 "no quick command: $name"
       u_edit_file "$file"
       ;;
     path|p)
       shift
       name=${1:-}
       if [ -z "$name" ]; then name=$(u_quick_pick) || u_die 2 "no quick command"; fi
-      u_quick_file "$name"
+      file=$(u_quick_lookup "$name") || u_die 1 "no quick command: $name"
+      printf '%s\n' "$file"
       ;;
     rm|remove|d)
       shift
       name=${1:-}
       if [ -z "$name" ]; then name=$(u_quick_pick) || u_die 2 "no quick command"; fi
-      file=$(u_quick_file "$name")
-      [ -f "$file" ] || u_die 1 "no quick command: $name"
+      file=$(u_quick_lookup "$name") || u_die 1 "no quick command: $name"
       u_trash_put "$file"
       ;;
     -*)
@@ -4211,8 +4228,7 @@ u_cmd_q() {
     *)
       name=$1
       shift || true
-      file=$(u_quick_file "$name")
-      [ -f "$file" ] || u_die 1 "no quick command: $name"
+      file=$(u_quick_lookup "$name") || u_die 1 "no quick command: $name"
       bash "$file" "$@"
       ;;
   esac

@@ -252,6 +252,7 @@ Each command has a safe default and a short subcommand:
 - `u screen a|r` attaches; `u self-update l` lists mirrors.
 - `u cpo r|t|l|d` records, copies, lists and deletes; `u cpf` copies files.
 - `u quick list` is the long form of `u q list`: each file in `$U_DIR/quick` with its first command line.
+- `u quick list name` lists only that entry and exits 1 when it is missing; `u quick path name` validates and prints its path.
 
 Where a name is missing and several candidates exist, `u` lists them and
 defaults to `[0]`.
