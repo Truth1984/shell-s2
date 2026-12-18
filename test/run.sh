@@ -71,8 +71,8 @@ check_not_contains() {
 # --- syntax and identity ---------------------------------------------------
 check_rc "bash -n u" 0 bash -n "$U"
 check_rc "bash -n setup.sh" 0 bash -n "$ROOT/setup.sh"
-check_out "version" "2.7.2" "$U" version
-check_out "version json" '{"name":"u","version":"2.7.2"}' "$U" --json version
+check_out "version" "2.7.3" "$U" version
+check_out "version json" '{"name":"u","version":"2.7.3"}' "$U" --json version
 check_rc "help" 0 "$U" help
 check_contains "help legend" "daily command" "$U" help
 check_rc "help unknown" 2 "$U" help nope
@@ -152,7 +152,7 @@ esac
 
 # --- filesystem ------------------------------------------------------------
 check_rc "find content" 0 "$U" find "U_VERSION" "$U"
-check_contains "find content line" 'U_VERSION="2.7.2"' "$U" find "U_VERSION" "$U"
+check_contains "find content line" 'U_VERSION="2.7.3"' "$U" find "U_VERSION" "$U"
 check_rc "find no match" 1 "$U" find "no_such_string_xyz_123" "$U"
 check_rc "find name" 0 "$U" find --name "u" "$ROOT"
 check_rc "stat" 0 "$U" stat "$U"
@@ -340,9 +340,12 @@ dcout=$(cd "$TMP/dccase" && FAKE_RUNNING=1 PATH="$TMP/fakebin:$PATH" "$U" dc kil
 case "$dcout" in *"RM-SVC api"*) ok ;; *) bad "dc kill9 zombie fallback ($dcout)" ;; esac
 
 # --- quick commands and log ------------------------------------------------
+check_rc "help quick alias" 0 "$U" help quick
+check_contains "help quick lists list" "quick list" "$U" help quick
 check_rc "q add" 0 "$U" q add hello "echo hi \"\$1\""
 check_out "q run" "hi there" "$U" q hello there
 check_contains "q list" "hello" "$U" q ls
+check_contains "quick list" "hello" "$U" quick list
 check_rc "q cat" 0 "$U" q cat hello
 check_rc "q rm" 0 "$U" q rm hello
 if [ ! -f "$U_DIR/quick/hello" ]; then ok; else bad "q rm did not remove the command"; fi
@@ -487,7 +490,7 @@ if grep -qF '# >>> u env >>>' "$TMP/home2/.bash_env" &&
 else
   bad "setup shell blocks"
 fi
-check_out "installed copy version" "2.7.2" "$TMP/setup/bin/u" version
+check_out "installed copy version" "2.7.3" "$TMP/setup/bin/u" version
 
 ver=$("$U" version)
 sed "s/^U_VERSION=\"$ver\"/U_VERSION=\"9.9.9\"/" "$U" >"$TMP/fake-u"

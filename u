@@ -14,7 +14,7 @@
 # Exit codes: 0 ok, 1 failure or predicate false, 2 usage, 3 missing dependency,
 # 4 environment, 5 conflict or lock.
 
-U_VERSION="2.7.2"
+U_VERSION="2.7.3"
 U_NAME="u"
 U_REPO="Truth1984/shell-s2"
 U_BRANCH="main"
@@ -474,6 +474,9 @@ EOF
 u_help() {
   local want=${1:-}
   if [ -n "$want" ]; then
+    case "$want" in
+      quick) want=q ;;
+    esac
     u_usage "$want"
     return 0
   fi
@@ -713,6 +716,7 @@ u_usage() {
     q)
       printf '%s\n' \
         '  u q                       list quick commands' \
+        '  u q|quick list            list quick commands (long form)' \
         '  u q <name> [args...]      run one' \
         '  u q r|run [name]          run, or pick one' \
         '  u q a|add <name> [command...]' \
